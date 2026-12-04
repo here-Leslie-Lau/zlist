@@ -88,11 +88,14 @@ inline fn formatExecPermission(mode: u32, exec_bit: u16, special_bit: u16, speci
 
 pub const File = struct {
     const Self = @This();
+    kind: std.Io.File.Kind,
     is_dir: bool,
     is_symlink: bool,
     is_symlink_to_dir: bool,
     is_exec: bool,
     is_hidden: bool,
+    /// True when a dir missed a filter and was only kept so recursion can descend into it.
+    traversal_only: bool = false,
     name: []const u8,
 
     stat_t: ?Stat,
@@ -115,6 +118,7 @@ pub const File = struct {
         const is_dir: bool = (entry.kind == .directory);
         const is_symlink: bool = (entry.kind == .sym_link);
         const is_hidden: bool = (entry.name[0] == '.');
+        var traversal_only = false;
 
         if (!opt.show_hidden and is_hidden) {
             return null;
@@ -133,10 +137,12 @@ pub const File = struct {
             }
         }
         if (opt.matches) |matches| {
-            if (is_dir and opt.keep_dirs_for_match) {
-                // keep directories so recursive traversal can continue
-            } else if (!shouldIncludeByName(entry.name, matches)) {
-                return null;
+            if (!shouldIncludeByName(entry.name, matches)) {
+                if (is_dir and opt.keep_dirs_for_match) {
+                    traversal_only = true;
+                } else {
+                    return null;
+                }
             }
         }
 
@@ -148,11 +154,13 @@ pub const File = struct {
         } else false;
 
         var file: Self = .{
+            .kind = entry.kind,
             .is_hidden = is_hidden,
             .is_dir = is_dir,
             .is_symlink = is_symlink,
             .is_symlink_to_dir = is_symlink_to_dir,
             .is_exec = false,
+            .traversal_only = traversal_only,
             .name = entry.name,
             .stat_t = null,
             .recursive_size = null,
@@ -162,14 +170,23 @@ pub const File = struct {
         };
 
         if (opt.load_stat) {
-            // read more file details
             file.stat_t = file.getStat(dir);
 
-            if (shouldFilterByChangedWithin(file.stat_t, is_dir, opt)) {
-                return null;
+            if (isOutsideChangedWithin(file.stat_t, opt)) {
+                if (is_dir and opt.keep_dirs_for_changed_within) {
+                    file.traversal_only = true;
+                } else {
+                    return null;
+                }
             }
 
-            if (shouldFilterBySize(file.stat_t, is_dir, opt)) {
+            if (opt.size_range != null and is_dir) {
+                if (opt.keep_dirs_for_size) {
+                    file.traversal_only = true;
+                } else {
+                    return null;
+                }
+            } else if (shouldFilterBySize(file.stat_t, opt)) {
                 return null;
             }
 
@@ -211,24 +228,16 @@ pub const File = struct {
         return false;
     }
 
-    inline fn shouldFilterByChangedWithin(stat_t: ?Stat, is_dir: bool, opt: opts.FileOptions) bool {
+    inline fn isOutsideChangedWithin(stat_t: ?Stat, opt: opts.FileOptions) bool {
         const max_age = opt.changed_within orelse return false;
-        if (is_dir and opt.keep_dirs_for_changed_within) {
-            return false;
-        }
-
         const stat = stat_t orelse return true;
         const now = opt.changed_within_now orelse return false;
         const age = stat.mtime.durationTo(now);
         return age.nanoseconds > max_age.nanoseconds;
     }
 
-    inline fn shouldFilterBySize(stat_t: ?Stat, is_dir: bool, opt: opts.FileOptions) bool {
+    inline fn shouldFilterBySize(stat_t: ?Stat, opt: opts.FileOptions) bool {
         const size_range = opt.size_range orelse return false;
-        if (is_dir) {
-            return !opt.keep_dirs_for_size;
-        }
-
         const stat = stat_t orelse return true;
 
         if (size_range.min_bytes) |min_bytes| {
@@ -306,12 +315,25 @@ pub const File = struct {
         return null;
     }
 
+    /// Fall back to stat kind when readdir reports unknown.
+    pub inline fn effectiveKind(self: Self) std.Io.File.Kind {
+        if (self.kind != .unknown) return self.kind;
+        if (self.stat_t) |stat| return stat.kind;
+        return .unknown;
+    }
+
+    pub inline fn mtimeSeconds(self: Self) ?i64 {
+        const stat = self.stat_t orelse return null;
+        return stat.mtime.toSeconds();
+    }
+
     pub inline fn setRecursiveSize(self: *Self, size: u64) void {
         self.recursive_size = size;
     }
 
     pub inline fn statForName(name: []const u8, dir: *const std.Io.Dir) ?Stat {
         const temp_file = Self{
+            .kind = .unknown,
             .is_dir = false,
             .is_symlink = false,
             .is_symlink_to_dir = false,
