@@ -409,6 +409,11 @@ pub const Files = struct {
         return self.opt.recursion_level > 0 and self.curr_recursion_level > self.opt.recursion_level;
     }
 
+    /// Check before opening child dirs so we don't descend past the depth cap.
+    pub inline fn canRecurseIntoChildren(self: Self) bool {
+        return self.opt.recursion_level <= 0 or self.curr_recursion_level < self.opt.recursion_level;
+    }
+
     /// Return the recursion level to use for a child listing.
     pub inline fn nextRecursionLevel(self: Self) i8 {
         return self.curr_recursion_level + 1;
