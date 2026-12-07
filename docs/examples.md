@@ -125,3 +125,35 @@ zl -R
 ```bash
 zl -lg
 ```
+
+## JSONL Output
+
+One JSON object per line, useful for scripts, `jq`, and agents. By default it skips `stat` and only prints `path`, `name`, and `kind`.
+
+**Basic JSONL listing:**
+```bash
+zl --jsonl
+```
+
+**Include full stat metadata (and drop fields you don't need):**
+```bash
+zl --jsonl -l
+zl --jsonl -l --no-user --no-group --no-permissions
+```
+
+**Recursive scan, skipping gitignored files:**
+```bash
+zl --jsonl -r -I
+zl --jsonl -r -I -L 2
+```
+
+**Recursive filter with a trailing summary line:**
+```bash
+zl --jsonl -r -I --match main --report
+zl --jsonl -r -I -l --size gt:10K --report
+```
+
+**Pipe into `jq` (e.g. print paths of files larger than 10K):**
+```bash
+zl --jsonl -r -I -l --size gt:10K | jq -r '.path'
+```
