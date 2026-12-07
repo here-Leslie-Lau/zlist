@@ -34,6 +34,7 @@ Already pretty capable for a learning project:
 *   **Recursive tree view (`-r`)** with optional depth limits (`-L`).
 *   **Filters** by file/directory, extension, name substring, size, and modified time.
 *   **Summary report (`--report`)** with file and folder counts.
+*   **JSONL output (`--jsonl`)** for scripts, `jq`, and agents (with optional `-l` metadata and `--report`).
 *   **Git integration** for file status in long view (`-g`) and skipping gitignored entries (`-I`).
 *   **Custom icons and colors** via a `.zon` config file (`-C`).
 
@@ -151,6 +152,9 @@ $ zl --help
 
     -1, --oneline
             One entry per line. Ignored with -l and -r.
+
+        --jsonl
+            Output one JSON object per line.
 
         --color <COLORUSE>
             When to use terminal colors. Default: auto. OPTIONS: auto, always, never.
@@ -279,6 +283,7 @@ Numbers move with cache, load, and FS. YMMV.
 *   [x] Recursive directory size (`--du`)
 *   [x] Lib API for embedding in other Zig projects
 *   [x] Custom color/icon configurations (`-C`)
+*   [x] JSONL output (`--jsonl`)
 *   [ ] Multi-threading for faster `stat` calls
 
 <a id="contributing"></a>
