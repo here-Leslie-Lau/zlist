@@ -5,6 +5,7 @@ const zlist = @import("zlist");
 
 const cfg = @import("cfg.zig");
 const cli_args = @import("cli_args.zig");
+const jsonl = @import("jsonl.zig");
 const render = @import("render.zig");
 
 var threaded: std.Io.Threaded = undefined;
@@ -32,6 +33,7 @@ const params_desc: []const u8 = blk: {
     \\    --root-display <ROOTDISPLAY> Changes how root dir is displayed in recursive view. Default: dot. OPTIONS: dot, name, none.
     \\-p, --pure                       Show names only, without colors or icons.
     \\-1, --oneline                    One entry per line. Ignored with -l and -r.
+    \\    --jsonl                      Output one JSON object per line.
     \\    --color <COLORUSE>           When to use terminal colors. Default: auto. OPTIONS: auto, always, never.
     \\    --report                     Show a short summary of files and folders.
     \\-d, --dir                        Only show directories. If used with -D, both are ignored.
@@ -107,14 +109,18 @@ pub fn main(init: std.process.Init.Minimal) !void {
         else => return err,
     };
 
-    const config = cfg.load(allocator, io, cli.config_path) catch |err| {
-        if (cli.config_path) |config_path| {
-            std.debug.print("zl: failed to load config '{s}': {s}\n", .{ config_path, @errorName(err) });
-        } else {
-            std.debug.print("zl: failed to load config: {s}\n", .{@errorName(err)});
-        }
-        return;
-    };
+    // JSONL skips visual config (.zon only holds icons and colors).
+    const config = if (cli.output_mode == .jsonl)
+        cfg.Config{}
+    else
+        cfg.load(allocator, io, cli.config_path) catch |err| {
+            if (cli.config_path) |config_path| {
+                std.debug.print("zl: failed to load config '{s}': {s}\n", .{ config_path, @errorName(err) });
+            } else {
+                std.debug.print("zl: failed to load config: {s}\n", .{@errorName(err)});
+            }
+            return;
+        };
 
     var file_paths = try std.ArrayList([]const u8).initCapacity(allocator, cli.paths.len);
     var dir_paths = try std.ArrayList([]const u8).initCapacity(allocator, cli.paths.len);
@@ -137,6 +143,10 @@ pub fn main(init: std.process.Init.Minimal) !void {
     }
 
     const stdout_file = std.Io.File.stdout();
+    if (cli.output_mode == .jsonl) {
+        return runJsonl(c_allocator, allocator, io, stdout_file, &cli, file_paths.items, dir_paths.items);
+    }
+
     var listed_anything = false;
 
     if (file_paths.items.len > 0) {
@@ -173,6 +183,73 @@ pub fn main(init: std.process.Init.Minimal) !void {
         try runForDirectory(allocator, io, stdout_file, &cli, opt, config, dir);
         listed_anything = true;
     }
+}
+
+fn runJsonl(
+    backing_allocator: std.mem.Allocator,
+    allocator: std.mem.Allocator,
+    io: std.Io,
+    stdout_file: std.Io.File,
+    cli: *const cli_args.CliConfig,
+    file_paths: []const []const u8,
+    dir_paths: []const []const u8,
+) !void {
+    var stdout_buf: [8192]u8 = undefined;
+    var stdout_writer = stdout_file.writer(io, &stdout_buf);
+    const writer = &stdout_writer.interface;
+
+    const detail: ?jsonl.DetailOptions = if (cli.opt.show_detail) .{
+        .permissions = cli.long_view_opt.show_permissions,
+        .user = cli.long_view_opt.show_user,
+        .group = cli.long_view_opt.show_group,
+        .size = cli.long_view_opt.show_size,
+        .time = cli.long_view_opt.show_time,
+    } else null;
+
+    var report: jsonl.ReportTotals = .{};
+
+    if (file_paths.len > 0) {
+        var opt = cli.opt;
+        opt.path = file_paths[0];
+        var files = try zlist.Files.initFromPaths(allocator, io, file_paths, opt);
+        defer files.deinit();
+
+        try jsonl.writeExplicitFiles(writer, files, detail, &report);
+    }
+
+    const cwd = std.Io.Dir.cwd();
+    for (dir_paths) |path| {
+        var opt = cli.opt;
+        opt.path = path;
+
+        const dir = cwd.openDir(io, path, .{ .iterate = true }) catch |err| switch (err) {
+            error.FileNotFound => {
+                std.debug.print("zl: path not found: {s}\n", .{path});
+                continue;
+            },
+            error.NotDir => {
+                std.debug.print("zl: not a directory: {s}\n", .{path});
+                continue;
+            },
+            else => return err,
+        };
+        defer dir.close(io);
+
+        var files = try zlist.Files.init(allocator, io, dir, opt);
+        defer files.deinit();
+
+        if (opt.recursive) {
+            try jsonl.writeRecursive(backing_allocator, writer, &files, dir, path, detail, &report);
+        } else {
+            try jsonl.writeDir(allocator, writer, files, path, detail, &report);
+        }
+    }
+
+    if (cli.opt.report) {
+        try jsonl.writeReport(writer, report);
+    }
+
+    try writer.flush();
 }
 
 fn printPathHeader(io: std.Io, stdout_file: std.Io.File, path: []const u8, blank_line: bool) !void {
@@ -219,15 +296,12 @@ fn printFiles(
     var stdout_writer = stdout_file.writer(io, &stdout_buf);
     const term = try render.getTerminal(io, &stdout_writer.interface, stdout_file, cli.color_use);
 
-    if (opt.show_detail) {
-        // long format
-        switch (cli.pure) {
+    switch (cli.output_mode) {
+        .detail => switch (cli.pure) {
             true => try render.listDetail(files.*, term, .{ .pure = true }, cli.long_view_opt, config),
             false => try render.listDetail(files.*, term, .{ .pure = false }, cli.long_view_opt, config),
-        }
-    } else if (opt.recursive) {
-        // recursive
-        if (dir) |opened_dir| {
+        },
+        .recursive => if (dir) |opened_dir| {
             var root_dir: []const u8 = undefined;
             if (cli.root_display == .name) {
                 var buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
@@ -239,24 +313,19 @@ fn printFiles(
                 true => try render.listRecursive(root_dir, files, term, "", true, opened_dir, .{ .pure = true }, cli.root_display, config),
                 false => try render.listRecursive(root_dir, files, term, "", true, opened_dir, .{ .pure = false }, cli.root_display, config),
             }
-        } else {
-            switch (cli.pure) {
-                true => try render.list(files.*, term, stdout_file.handle, .{ .pure = true }, config),
-                false => try render.list(files.*, term, stdout_file.handle, .{ .pure = false }, config),
-            }
-        }
-    } else if (cli.oneline) {
-        // -l and -r already took the branches above.
-        switch (cli.pure) {
-            true => try render.listOneline(files.*, term, .{ .pure = true }, config),
-            false => try render.listOneline(files.*, term, .{ .pure = false }, config),
-        }
-    } else {
-        // normal format
-        switch (cli.pure) {
+        } else switch (cli.pure) {
             true => try render.list(files.*, term, stdout_file.handle, .{ .pure = true }, config),
             false => try render.list(files.*, term, stdout_file.handle, .{ .pure = false }, config),
-        }
+        },
+        .oneline => switch (cli.pure) {
+            true => try render.listOneline(files.*, term, .{ .pure = true }, config),
+            false => try render.listOneline(files.*, term, .{ .pure = false }, config),
+        },
+        .grid => switch (cli.pure) {
+            true => try render.list(files.*, term, stdout_file.handle, .{ .pure = true }, config),
+            false => try render.list(files.*, term, stdout_file.handle, .{ .pure = false }, config),
+        },
+        .jsonl => unreachable,
     }
 
     if (opt.report) {
@@ -298,6 +367,7 @@ fn printConflictingSizeRange() void {
 
 test {
     _ = @import("zlist");
+    _ = @import("jsonl.zig");
     _ = @import("render.zig");
     _ = @import("cfg.zig");
 

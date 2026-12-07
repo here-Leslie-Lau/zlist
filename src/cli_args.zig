@@ -4,6 +4,14 @@ const zlist = @import("zlist");
 
 const render = @import("render.zig");
 
+pub const OutputMode = enum {
+    grid,
+    oneline,
+    detail,
+    recursive,
+    jsonl,
+};
+
 pub const CliConfig = struct {
     opt: zlist.FilesOptions,
     /// Options used when rendering the long view.
@@ -11,8 +19,7 @@ pub const CliConfig = struct {
     /// Root display options in recursive mode
     root_display: render.RootDisplay,
     pure: bool,
-    /// One entry per line instead of the grid. Ignored with -l and -r.
-    oneline: bool,
+    output_mode: OutputMode,
     color_use: render.ColorUse,
     /// From `-C/--config`. Null keeps built-in defaults.
     config_path: ?[]const u8 = null,
@@ -24,7 +31,6 @@ const default_paths = [_][]const u8{"."};
 pub inline fn parseCliConfig(allocator: std.mem.Allocator, res: anytype) !CliConfig {
     var opt = zlist.FilesOptions{ .recursion_level = 0 };
     var pure = false;
-    var oneline = false;
     var paths: []const []const u8 = &default_paths;
 
     // Render visibility flags are part of the parsed CLI config.
@@ -37,13 +43,6 @@ pub inline fn parseCliConfig(allocator: std.mem.Allocator, res: anytype) !CliCon
         .show_time = res.args.@"no-time" == 0,
         .show_icon = res.args.@"no-icon" == 0,
     };
-
-    if (res.args.long != 0) {
-        opt.show_detail = true;
-        if (res.args.git != 0) {
-            opt.show_git = true;
-        }
-    }
 
     if (res.args.a != 0) {
         opt.show_hidden = true;
@@ -73,10 +72,6 @@ pub inline fn parseCliConfig(allocator: std.mem.Allocator, res: anytype) !CliCon
         pure = true;
     }
 
-    if (res.args.oneline != 0) {
-        oneline = true;
-    }
-
     const color_use = res.args.color orelse .auto;
 
     if (res.args.report != 0) {
@@ -96,18 +91,32 @@ pub inline fn parseCliConfig(allocator: std.mem.Allocator, res: anytype) !CliCon
         opt.only_file = false;
     }
 
-    if (res.args.recursive != 0) {
-        opt.recursive = true;
-        opt.show_detail = false;
-        opt.show_git = false;
-    }
+    const is_jsonl = res.args.jsonl != 0;
+    const is_long = res.args.long != 0;
+    const is_recursive = res.args.recursive != 0 or res.args.level != null;
 
     if (res.args.level) |level| {
-        opt.recursive = true;
         opt.recursion_level = level;
+    }
+    opt.recursive = is_recursive;
+
+    const output_mode: OutputMode = if (is_jsonl) blk: {
+        // JSONL keeps -l even when recursing, and skips git status for now.
+        opt.show_detail = is_long;
+        opt.show_git = false;
+        break :blk .jsonl;
+    } else if (is_recursive) blk: {
         opt.show_detail = false;
         opt.show_git = false;
-    }
+        break :blk .recursive;
+    } else if (is_long) blk: {
+        opt.show_detail = true;
+        opt.show_git = res.args.git != 0;
+        break :blk .detail;
+    } else if (res.args.oneline != 0)
+        .oneline
+    else
+        .grid;
 
     const root_display = res.args.@"root-display" orelse .dot;
 
@@ -129,7 +138,7 @@ pub inline fn parseCliConfig(allocator: std.mem.Allocator, res: anytype) !CliCon
         .long_view_opt = long_view_opt,
         .root_display = root_display,
         .pure = pure,
-        .oneline = oneline,
+        .output_mode = output_mode,
         .color_use = color_use,
         .config_path = res.args.config,
         .paths = paths,
