@@ -101,9 +101,9 @@ pub inline fn parseCliConfig(allocator: std.mem.Allocator, res: anytype) !CliCon
     opt.recursive = is_recursive;
 
     const output_mode: OutputMode = if (is_jsonl) blk: {
-        // JSONL keeps -l even when recursing, and skips git status for now.
+        // JSONL keeps -l even when recursing
         opt.show_detail = is_long;
-        opt.show_git = false;
+        opt.show_git = res.args.git != 0;
         break :blk .jsonl;
     } else if (is_recursive) blk: {
         opt.show_detail = false;

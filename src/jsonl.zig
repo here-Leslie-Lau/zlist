@@ -33,7 +33,7 @@ pub fn writeExplicitFiles(
         if (entry.traversal_only) continue;
 
         const name = std.fs.path.basename(entry.name);
-        try writeEntry(writer, entry.name, name, entry, detail);
+        try writeEntry(writer, entry.name, name, entry, files, detail);
         report.record(entry);
     }
 }
@@ -59,7 +59,7 @@ pub fn writeDir(
         defer path_buf.items.len = saved_len;
 
         try appendSegment(allocator, &path_buf, entry.name);
-        try writeEntry(writer, path_buf.items, entry.name, entry, detail);
+        try writeEntry(writer, path_buf.items, entry.name, entry, files, detail);
         report.record(entry);
     }
 }
@@ -123,7 +123,7 @@ fn walkDir(
 
         // Dirs kept only to reach matching descendants shouldn't show up in output.
         if (!entry.traversal_only) {
-            try writeEntry(writer, path_buf.items, entry.name, entry, detail);
+            try writeEntry(writer, path_buf.items, entry.name, entry, files.*, detail);
             report.record(entry);
         }
 
@@ -151,6 +151,7 @@ fn writeEntry(
     path: []const u8,
     name: []const u8,
     entry: zlist.File,
+    files: zlist.Files,
     detail: ?DetailOptions,
 ) !void {
     var jw: std.json.Stringify = .{ .writer = writer };
@@ -195,6 +196,11 @@ fn writeEntry(
         if (opts.time) {
             try jw.objectField("mtime");
             try jw.write(entry.mtimeSeconds());
+        }
+
+        if (files.loaded_git) {
+            try jw.objectField("git");
+            try jw.write(files.gitStatus(entry.name) orelse null);
         }
 
         if (entry.symlink_target) |target| {
