@@ -34,7 +34,7 @@ Already pretty capable for a learning project:
 *   **Recursive tree view (`-r`)** with optional depth limits (`-L`).
 *   **Filters** by file/directory, extension, name substring, size, and modified time.
 *   **Summary report (`--report`)** with file and folder counts.
-*   **JSONL output (`--jsonl`)** for scripts, `jq`, and agents (with optional `-l` metadata and `--report`).
+*   **JSONL output (`--jsonl`)** for scripts, `jq`, and agents (with optional `-l` and `-g` metadata, and `--report`).
 *   **Git integration** for file status in long view (`-g`) and skipping gitignored entries (`-I`).
 *   **Custom icons and colors** via a `.zon` config file (`-C`).
 
