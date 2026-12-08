@@ -90,100 +90,48 @@ zl [OPTIONS] [PATH]...
 
 ```bash
 $ zl --help
-    -h, --help
-            Usage: zl [OPTIONS] [PATH]...
+Usage: zl [OPTIONS] [PATH]...
 
-    -l, --long
-            Show the long view.
+View:
+  -l, --long                   Show detailed long view
+  -H, --header                 Show column headers in long view
+  -g, --git                    Show git status in long view
+      --du                     Show recursive dir sizes (sum of files, not disk usage)
+      --no-permissions         Hide permissions column
+      --no-user                Hide user column
+      --no-group               Hide group column
+      --no-size                Hide size column
+      --no-time                Hide time column
+      --no-icon                Hide icons in long view
 
-    -H, --header
-            Show header in the long view.
+Filter:
+  -a, --a                      Include hidden entries
+  -d, --dir                    Show directories only (ignored with -D)
+  -D, --no_dir                 Show files only (ignored with -d)
+  -I, --git-ignore             Skip gitignored entries
+  -e, --ext <EXT>...           Exclude files by extension (e.g. zig,md,ts)
+  -m, --match <TEXT>...        Match names by substring (e.g. main,readme)
+      --size <RANGE>...        Filter by size (e.g. gt:10K, lte:2M)
+      --changed-within <SPAN>  Show entries changed within a time span (e.g. 7d, 12h)
 
-        --no-permissions
-            Hide permissions from the long view.
+Sort:
+  -s, --sort <BY>              Sort by: name, length, mtime, size [default: name]
+  -R, --reverse                Reverse sort order
+  -G, --dir-grouping <POS>     Group dirs: none, before, after [default: none]
 
-        --no-user
-            Hide user from the long view.
+Recursion:
+  -r, --recursive              Recurse into subdirectories (same as -L 0)
+  -L, --level <N>              Max recursion depth (0 = unlimited)
+      --root-display <STYLE>   Root label in tree view: dot, name, none [default: dot]
 
-        --no-group
-            Hide group from the long view.
-
-        --no-size
-            Hide size from the long view.
-
-        --no-time
-            Hide time from the long view.
-
-        --no-icon
-            Hide icon from the long view.
-
-    -a, --a
-            Include hidden entries.
-
-        --du
-            Show recursive directory size in long view and size sort. This is the sum of file sizes, not the same as `du` disk usage.
-
-    -G, --dir-grouping <DIRGROUPING>
-            Group directories before or after files. Default: none. OPTIONS: none, before, after.
-
-    -s, --sort <SORTTYPE>
-            Sort results. Default: name. OPTIONS: name, length, mtime, size.
-
-    -R, --reverse
-            Reverse sort
-
-        --size <str>...
-            Filter files by size range (e.g. --size gt:10K --size lte:2M).
-
-        --changed-within <str>
-            Only show entries changed within a time range (e.g. --changed-within 7d).
-
-    -r, --recursive
-            Recurse into subdirectories. Same as -L 0.
-
-    -L, --level <INT>
-            Limit recursion depth. 0 means no limit.
-
-        --root-display <ROOTDISPLAY>
-            Changes how root dir is displayed in recursive view. Default: dot. OPTIONS: dot, name, none.
-
-    -p, --pure
-            Show names only, without colors or icons.
-
-    -1, --oneline
-            One entry per line. Ignored with -l and -r.
-
-        --jsonl
-            Output one JSON object per line.
-
-        --color <COLORUSE>
-            When to use terminal colors. Default: auto. OPTIONS: auto, always, never.
-
-        --report
-            Show a short summary of files and folders.
-
-    -d, --dir
-            Only show directories. If used with -D, both are ignored.
-
-    -D, --no_dir
-            Only show files. If used with -d, both are ignored.
-
-    -g, --git
-            Show git status in long view.
-
-    -I, --git-ignore
-            Skip entries ignored by git.
-
-    -e, --ext <str>...
-            Filter by extension (e.g. --ext zig,md,ts).
-
-    -m, --match <str>...
-            Filter names by substring (e.g. --match main,readme).
-
-    -C, --config <str>
-            Load config from a .zon file.
-
-    <str>...
+Output:
+  -1, --oneline                One entry per line (ignored with -l and -r)
+      --jsonl                  One JSON object per line
+  -p, --pure                   Plain names only, no colors or icons
+      --color <WHEN>           Color output: auto, always, never [default: auto]
+      --report                 Show file and folder totals
+  -C, --config <FILE>          Load icons/colors from a .zon file
+  -h, --help                   Show this help
 ```
 
 For common usage examples, see [zlist examples](docs/examples.md).

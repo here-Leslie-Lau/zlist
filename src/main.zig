@@ -10,43 +10,88 @@ const render = @import("render.zig");
 
 var threaded: std.Io.Threaded = undefined;
 
-const params_desc: []const u8 = blk: {
-    break :blk
-    \\-h, --help                       Usage: zl [OPTIONS] [PATH]...
-    \\-l, --long                       Show the long view.
-    \\-H, --header                     Show header in the long view.
-    \\    --no-permissions             Hide permissions from the long view.
-    \\    --no-user                    Hide user from the long view.
-    \\    --no-group                   Hide group from the long view.
-    \\    --no-size                    Hide size from the long view.
-    \\    --no-time                    Hide time from the long view.
-    \\    --no-icon                    Hide icon from the long view.
-    \\-a, --a                          Include hidden entries.
-    \\    --du                         Show recursive directory size in long view and size sort. This is the sum of file sizes, not the same as `du` disk usage.
-    \\-G, --dir-grouping <DIRGROUPING> Group directories before or after files. Default: none. OPTIONS: none, before, after.
-    \\-s, --sort <SORTTYPE>            Sort results. Default: name. OPTIONS: name, length, mtime, size.
-    \\-R, --reverse                    Reverse sort
-    \\    --size <str>...              Filter files by size range (e.g. --size gt:10K --size lte:2M).
-    \\    --changed-within <str>       Only show entries changed within a time range (e.g. --changed-within 7d).
-    \\-r, --recursive                  Recurse into subdirectories. Same as -L 0.
-    \\-L, --level <INT>                Limit recursion depth. 0 means no limit.
-    \\    --root-display <ROOTDISPLAY> Changes how root dir is displayed in recursive view. Default: dot. OPTIONS: dot, name, none.
-    \\-p, --pure                       Show names only, without colors or icons.
-    \\-1, --oneline                    One entry per line. Ignored with -l and -r.
-    \\    --jsonl                      Output one JSON object per line.
-    \\    --color <COLORUSE>           When to use terminal colors. Default: auto. OPTIONS: auto, always, never.
-    \\    --report                     Show a short summary of files and folders.
-    \\-d, --dir                        Only show directories. If used with -D, both are ignored.
-    \\-D, --no_dir                     Only show files. If used with -d, both are ignored.
-    \\-g, --git                        Show git status in long view.
-    \\-I, --git-ignore                 Skip entries ignored by git.
-    \\-e, --ext <str>...               Filter by extension (e.g. --ext zig,md,ts).
-    \\-m, --match <str>...             Filter names by substring (e.g. --match main,readme).
-    \\-C, --config <str>               Load config from a .zon file.
+// Flag specs only; user-facing descriptions live in `help_text`.
+const params_desc =
+    \\-h, --help
+    \\-l, --long
+    \\-H, --header
+    \\    --no-permissions
+    \\    --no-user
+    \\    --no-group
+    \\    --no-size
+    \\    --no-time
+    \\    --no-icon
+    \\-a, --a
+    \\    --du
+    \\-G, --dir-grouping <DIRGROUPING>
+    \\-s, --sort <SORTTYPE>
+    \\-R, --reverse
+    \\    --size <str>...
+    \\    --changed-within <str>
+    \\-r, --recursive
+    \\-L, --level <INT>
+    \\    --root-display <ROOTDISPLAY>
+    \\-p, --pure
+    \\-1, --oneline
+    \\    --jsonl
+    \\    --color <COLORUSE>
+    \\    --report
+    \\-d, --dir
+    \\-D, --no_dir
+    \\-g, --git
+    \\-I, --git-ignore
+    \\-e, --ext <str>...
+    \\-m, --match <str>...
+    \\-C, --config <str>
     \\<str>...
     \\
-    ;
-};
+;
+
+const help_text =
+    \\Usage: zl [OPTIONS] [PATH]...
+    \\
+    \\View:
+    \\  -l, --long                   Show detailed long view
+    \\  -H, --header                 Show column headers in long view
+    \\  -g, --git                    Show git status in long view
+    \\      --du                     Show recursive dir sizes (sum of files, not disk usage)
+    \\      --no-permissions         Hide permissions column
+    \\      --no-user                Hide user column
+    \\      --no-group               Hide group column
+    \\      --no-size                Hide size column
+    \\      --no-time                Hide time column
+    \\      --no-icon                Hide icons in long view
+    \\
+    \\Filter:
+    \\  -a, --a                      Include hidden entries
+    \\  -d, --dir                    Show directories only (ignored with -D)
+    \\  -D, --no_dir                 Show files only (ignored with -d)
+    \\  -I, --git-ignore             Skip gitignored entries
+    \\  -e, --ext <EXT>...           Exclude files by extension (e.g. zig,md,ts)
+    \\  -m, --match <TEXT>...        Match names by substring (e.g. main,readme)
+    \\      --size <RANGE>...        Filter by size (e.g. gt:10K, lte:2M)
+    \\      --changed-within <SPAN>  Show entries changed within a time span (e.g. 7d, 12h)
+    \\
+    \\Sort:
+    \\  -s, --sort <BY>              Sort by: name, length, mtime, size [default: name]
+    \\  -R, --reverse                Reverse sort order
+    \\  -G, --dir-grouping <POS>     Group dirs: none, before, after [default: none]
+    \\
+    \\Recursion:
+    \\  -r, --recursive              Recurse into subdirectories (same as -L 0)
+    \\  -L, --level <N>              Max recursion depth (0 = unlimited)
+    \\      --root-display <STYLE>   Root label in tree view: dot, name, none [default: dot]
+    \\
+    \\Output:
+    \\  -1, --oneline                One entry per line (ignored with -l and -r)
+    \\      --jsonl                  One JSON object per line
+    \\  -p, --pure                   Plain names only, no colors or icons
+    \\      --color <WHEN>           Color output: auto, always, never [default: auto]
+    \\      --report                 Show file and folder totals
+    \\  -C, --config <FILE>          Load icons/colors from a .zon file
+    \\  -h, --help                   Show this help
+    \\
+;
 
 pub fn main(init: std.process.Init.Minimal) !void {
     // get allocator (c_allocator and arena allocator)
@@ -89,8 +134,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     };
 
     if (res.args.help != 0) {
-        // show help msg
-        return clap.helpToFile(io, .stderr(), clap.Help, &params, .{});
+        return printHelp(io);
     }
 
     const cli = cli_args.parseCliConfig(allocator, res) catch |err| switch (err) {
@@ -334,6 +378,13 @@ fn printFiles(
     }
 
     try stdout_writer.interface.flush();
+}
+
+fn printHelp(io: std.Io) !void {
+    var buf: [2048]u8 = undefined;
+    var writer = std.Io.File.stdout().writer(io, &buf);
+    try writer.interface.writeAll(help_text);
+    try writer.interface.flush();
 }
 
 fn printNoFiles(io: std.Io, stdout_file: std.Io.File) !void {
