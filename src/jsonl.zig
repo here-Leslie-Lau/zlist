@@ -198,9 +198,9 @@ fn writeEntry(
             try jw.write(entry.mtimeSeconds());
         }
 
-        if (files.loaded_git) {
+        if (files.hasGitStatus()) {
             try jw.objectField("git");
-            try jw.write(files.gitStatus(entry.name) orelse null);
+            try jw.write(files.gitStatus(entry.name));
         }
 
         if (entry.symlink_target) |target| {
