@@ -59,6 +59,16 @@ brew tap here-leslie-lau/tap
 brew install zlist
 ```
 
+### Arch Linux (AUR)
+
+Install the community-maintained [`zlist-bin`](https://aur.archlinux.org/packages/zlist-bin) package with an AUR helper:
+
+```bash
+yay -S zlist-bin
+# or
+paru -S zlist-bin
+```
+
 ### Precompiled Binaries
 
 Grab the latest binary for your platform from the [Releases](https://github.com/here-Leslie-Lau/zlist/releases) page.
