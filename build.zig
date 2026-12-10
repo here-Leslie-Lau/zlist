@@ -14,7 +14,7 @@ pub fn build(b: *std.Build) void {
     });
 
     // Dependencies should not pull in CLI-only code or packages.
-    if (b.pkg_hash.len != 0) return;
+    if (b.package.pkg_hash.len != 0) return;
 
     const mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),

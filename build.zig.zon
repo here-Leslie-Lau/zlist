@@ -1,11 +1,11 @@
 .{
     .name = .zlist,
     .version = "0.1.19",
-    .minimum_zig_version = "0.18.0-dev.954+60635c2bd",
+    .minimum_zig_version = "0.18.0-dev.1708+99ab0934a",
     .dependencies = .{
         .clap = .{
-            .url = "git+https://github.com/Hejsil/zig-clap#d7b9b5727f2ad156144a889141b14bbfc45de687",
-            .hash = "clap-0.12.0-oBajB2npAQA1NBv-WsHcHjCiIFFuo5cP4uXaferyf5V2",
+            .url = "git+https://github.com/here-Leslie-Lau/zig-clap#53b1882e3a33e8bf0d40e2965701ecdd32951b83",
+            .hash = "clap-0.12.0-oBajB3LpAQBvCteIY_KEK8wXlHGrgOrxfDzYrjvpYjl_",
             .lazy = true,
         },
     },
