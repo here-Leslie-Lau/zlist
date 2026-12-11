@@ -293,7 +293,7 @@ pub fn listDetail(
     }
 }
 
-/// list files recursively
+/// List files recursively; returns whether any non-traversal entry matched.
 pub fn listRecursive(
     root_dir: []const u8,
     files: *zlist.Files,
@@ -304,7 +304,7 @@ pub fn listRecursive(
     comptime mode_opt: ModeOptionsComptime,
     root_display: RootDisplay,
     config: cfg.Config,
-) !void {
+) !bool {
     if (first) {
         switch (root_display) {
             .dot => try term.writer.print(".\n", .{}),
@@ -318,13 +318,15 @@ pub fn listRecursive(
     }
 
     if (files.recursionLimitReached()) {
-        return;
+        return false;
     }
 
     const entries = files.entries();
     const total = entries.len;
+    var matched = false;
 
     for (entries, 0..) |val, i| {
+        if (!val.traversal_only) matched = true;
         const is_last = (i == total - 1);
         const connector = if (first and root_display == .none) "" else if (is_last) "└──" else "├──";
 
@@ -387,12 +389,16 @@ pub fn listRecursive(
             try prefix_builder.appendSlice(files.allocator, prefix);
             try prefix_builder.appendSlice(files.allocator, child_connector);
 
-            try listRecursive(root_dir, &sub_files, term, prefix_builder.items, false, sub_dir, mode_opt, root_display, config);
+            if (try listRecursive(root_dir, &sub_files, term, prefix_builder.items, false, sub_dir, mode_opt, root_display, config)) {
+                matched = true;
+            }
 
             // accumulate counts from subdirectories
             files.addReportTotals(sub_files);
         }
     }
+
+    return matched;
 }
 
 /// print report after listing.
@@ -628,6 +634,6 @@ test "recursive" {
 
     const term = try getTerminal(io, &stdout_writer.interface, stdout_file, true, true);
 
-    try listRecursive(".", &files, term, "", true, tmp_dir.dir, .{ .pure = false }, .dot, .{});
+    _ = try listRecursive(".", &files, term, "", true, tmp_dir.dir, .{ .pure = false }, .dot, .{});
     try stdout_writer.interface.flush();
 }
