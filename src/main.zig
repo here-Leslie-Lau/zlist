@@ -93,7 +93,13 @@ const help_text =
     \\
 ;
 
-pub fn main(init: std.process.Init.Minimal) !void {
+// Exit codes follow grep-style conventions: 0 ok, 2 operational/CLI error.
+const ExitCode = enum(u8) {
+    ok = 0,
+    err = 2,
+};
+
+pub fn main(init: std.process.Init.Minimal) !u8 {
     // get allocator (c_allocator and arena allocator)
     const c_allocator = std.heap.c_allocator;
     var arena_impl = std.heap.ArenaAllocator.init(c_allocator);
@@ -130,25 +136,26 @@ pub fn main(init: std.process.Init.Minimal) !void {
     ) catch |err| {
         try diag.reportToFile(io, .stderr(), err);
         std.debug.print("\nRun --help for usage information.\n", .{});
-        return;
+        return @backingInt(ExitCode.err);
     };
 
     if (res.args.help != 0) {
-        return printHelp(io);
+        try printHelp(io);
+        return @backingInt(ExitCode.ok);
     }
 
     const cli = cli_args.parseCliConfig(allocator, res) catch |err| switch (err) {
         error.InvalidChangedWithin => {
             printInvalidChangedWithin();
-            return;
+            return @backingInt(ExitCode.err);
         },
         error.InvalidSize => {
             printInvalidSize();
-            return;
+            return @backingInt(ExitCode.err);
         },
         error.ConflictingSizeRange => {
             printConflictingSizeRange();
-            return;
+            return @backingInt(ExitCode.err);
         },
         else => return err,
     };
@@ -163,11 +170,12 @@ pub fn main(init: std.process.Init.Minimal) !void {
             } else {
                 std.debug.print("zl: failed to load config: {s}\n", .{@errorName(err)});
             }
-            return;
+            return @backingInt(ExitCode.err);
         };
 
     var file_paths = try std.ArrayList([]const u8).initCapacity(allocator, cli.paths.len);
     var dir_paths = try std.ArrayList([]const u8).initCapacity(allocator, cli.paths.len);
+    var had_error = false;
 
     const cwd = std.Io.Dir.cwd();
     for (cli.paths) |path| {
@@ -178,6 +186,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
             },
             error.FileNotFound => {
                 std.debug.print("zl: path not found: {s}\n", .{path});
+                had_error = true;
                 continue;
             },
             else => return err,
@@ -188,7 +197,8 @@ pub fn main(init: std.process.Init.Minimal) !void {
 
     const stdout_file = std.Io.File.stdout();
     if (cli.output_mode == .jsonl) {
-        return runJsonl(c_allocator, allocator, io, stdout_file, &cli, file_paths.items, dir_paths.items);
+        try runJsonl(c_allocator, allocator, io, stdout_file, &cli, file_paths.items, dir_paths.items, &had_error);
+        return @backingInt(if (had_error) ExitCode.err else ExitCode.ok);
     }
 
     var listed_anything = false;
@@ -214,10 +224,12 @@ pub fn main(init: std.process.Init.Minimal) !void {
         const dir = cwd.openDir(io, path, .{ .iterate = true }) catch |err| switch (err) {
             error.FileNotFound => {
                 std.debug.print("zl: path not found: {s}\n", .{path});
+                had_error = true;
                 continue;
             },
             error.NotDir => {
                 std.debug.print("zl: not a directory: {s}\n", .{path});
+                had_error = true;
                 continue;
             },
             else => return err,
@@ -227,6 +239,8 @@ pub fn main(init: std.process.Init.Minimal) !void {
         try runForDirectory(allocator, io, stdout_file, &cli, opt, config, dir);
         listed_anything = true;
     }
+
+    return @backingInt(if (had_error) ExitCode.err else ExitCode.ok);
 }
 
 fn runJsonl(
@@ -237,6 +251,7 @@ fn runJsonl(
     cli: *const cli_args.CliConfig,
     file_paths: []const []const u8,
     dir_paths: []const []const u8,
+    had_error: *bool,
 ) !void {
     var stdout_buf: [8192]u8 = undefined;
     var stdout_writer = stdout_file.writer(io, &stdout_buf);
@@ -269,10 +284,12 @@ fn runJsonl(
         const dir = cwd.openDir(io, path, .{ .iterate = true }) catch |err| switch (err) {
             error.FileNotFound => {
                 std.debug.print("zl: path not found: {s}\n", .{path});
+                had_error.* = true;
                 continue;
             },
             error.NotDir => {
                 std.debug.print("zl: not a directory: {s}\n", .{path});
+                had_error.* = true;
                 continue;
             },
             else => return err,
