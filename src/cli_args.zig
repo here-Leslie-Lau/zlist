@@ -19,6 +19,7 @@ pub const CliConfig = struct {
     /// Root display options in recursive mode
     root_display: render.RootDisplay,
     pure: bool,
+    exit_status: bool = false,
     output_mode: OutputMode,
     color_use: render.ColorUse,
     /// From `-C/--config`. Null keeps built-in defaults.
@@ -138,6 +139,7 @@ pub inline fn parseCliConfig(allocator: std.mem.Allocator, res: anytype) !CliCon
         .long_view_opt = long_view_opt,
         .root_display = root_display,
         .pure = pure,
+        .exit_status = res.args.@"exit-status" != 0,
         .output_mode = output_mode,
         .color_use = color_use,
         .config_path = res.args.config,

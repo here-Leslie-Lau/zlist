@@ -34,6 +34,7 @@ const params_desc =
     \\-p, --pure
     \\-1, --oneline
     \\    --jsonl
+    \\    --exit-status
     \\    --color <COLORUSE>
     \\    --report
     \\-d, --dir
@@ -85,6 +86,7 @@ const help_text =
     \\Output:
     \\  -1, --oneline                One entry per line (ignored with -l and -r)
     \\      --jsonl                  One JSON object per line
+    \\      --exit-status            Exit with status 1 if no entries match
     \\  -p, --pure                   Plain names only, no colors or icons
     \\      --color <WHEN>           Color output: auto, always, never [default: auto]
     \\      --report                 Show file and folder totals
@@ -93,11 +95,18 @@ const help_text =
     \\
 ;
 
-// Exit codes follow grep-style conventions: 0 ok, 2 operational/CLI error.
+// Exit codes follow grep-style conventions: 0 ok, 1 no match, 2 error.
 const ExitCode = enum(u8) {
     ok = 0,
+    no_match = 1,
     err = 2,
 };
+
+fn resolveExitCode(had_error: bool, exit_status: bool, matched: bool) u8 {
+    if (had_error) return @backingInt(ExitCode.err);
+    if (exit_status and !matched) return @backingInt(ExitCode.no_match);
+    return @backingInt(ExitCode.ok);
+}
 
 pub fn main(init: std.process.Init.Minimal) !u8 {
     // get allocator (c_allocator and arena allocator)
@@ -197,18 +206,21 @@ pub fn main(init: std.process.Init.Minimal) !u8 {
 
     const stdout_file = std.Io.File.stdout();
     if (cli.output_mode == .jsonl) {
-        try runJsonl(c_allocator, allocator, io, stdout_file, &cli, file_paths.items, dir_paths.items, &had_error);
-        return @backingInt(if (had_error) ExitCode.err else ExitCode.ok);
+        const matched = try runJsonl(c_allocator, allocator, io, stdout_file, &cli, file_paths.items, dir_paths.items, &had_error);
+        return resolveExitCode(had_error, cli.exit_status, matched);
     }
 
     var listed_anything = false;
+    var matched = false;
 
     if (file_paths.items.len > 0) {
         var opt = cli.opt;
         opt.path = file_paths.items[0];
         var files = try zlist.Files.initFromPaths(allocator, io, file_paths.items, opt);
         defer files.deinit();
-        try printFiles(io, stdout_file, &cli, opt, config, &files, null);
+        if (try printFiles(io, stdout_file, &cli, opt, config, &files, null)) {
+            matched = true;
+        }
         listed_anything = true;
     }
 
@@ -236,11 +248,13 @@ pub fn main(init: std.process.Init.Minimal) !u8 {
         };
         defer dir.close(io);
 
-        try runForDirectory(allocator, io, stdout_file, &cli, opt, config, dir);
+        if (try runForDirectory(allocator, io, stdout_file, &cli, opt, config, dir)) {
+            matched = true;
+        }
         listed_anything = true;
     }
 
-    return @backingInt(if (had_error) ExitCode.err else ExitCode.ok);
+    return resolveExitCode(had_error, cli.exit_status, matched);
 }
 
 fn runJsonl(
@@ -252,7 +266,7 @@ fn runJsonl(
     file_paths: []const []const u8,
     dir_paths: []const []const u8,
     had_error: *bool,
-) !void {
+) !bool {
     var stdout_buf: [8192]u8 = undefined;
     var stdout_writer = stdout_file.writer(io, &stdout_buf);
     const writer = &stdout_writer.interface;
@@ -311,6 +325,8 @@ fn runJsonl(
     }
 
     try writer.flush();
+    // ReportTotals only counts emitted non-traversal entries, ignoring --report itself.
+    return report.folders + report.files > 0;
 }
 
 fn printPathHeader(io: std.Io, stdout_file: std.Io.File, path: []const u8, blank_line: bool) !void {
@@ -333,11 +349,11 @@ inline fn runForDirectory(
     opt: zlist.FilesOptions,
     config: cfg.Config,
     dir: std.Io.Dir,
-) !void {
+) !bool {
     var files = try zlist.Files.init(allocator, io, dir, opt);
     defer files.deinit();
 
-    try printFiles(io, stdout_file, cli, opt, config, &files, dir);
+    return printFiles(io, stdout_file, cli, opt, config, &files, dir);
 }
 
 fn printFiles(
@@ -348,14 +364,16 @@ fn printFiles(
     config: cfg.Config,
     files: *zlist.Files,
     dir: ?std.Io.Dir,
-) !void {
+) !bool {
     if (files.entries().len == 0) {
-        return printNoFiles(io, stdout_file);
+        try printNoFiles(io, stdout_file);
+        return false;
     }
 
     var stdout_buf: [4096]u8 = undefined;
     var stdout_writer = stdout_file.writer(io, &stdout_buf);
     const term = try render.getTerminal(io, &stdout_writer.interface, stdout_file, cli.color_use);
+    var matched = true;
 
     switch (cli.output_mode) {
         .detail => switch (cli.pure) {
@@ -370,10 +388,10 @@ fn printFiles(
                 root_dir = std.fs.path.basename(buf[0..len]);
             }
 
-            switch (cli.pure) {
+            matched = switch (cli.pure) {
                 true => try render.listRecursive(root_dir, files, term, "", true, opened_dir, .{ .pure = true }, cli.root_display, config),
                 false => try render.listRecursive(root_dir, files, term, "", true, opened_dir, .{ .pure = false }, cli.root_display, config),
-            }
+            };
         } else switch (cli.pure) {
             true => try render.list(files.*, term, stdout_file.handle, .{ .pure = true }, config),
             false => try render.list(files.*, term, stdout_file.handle, .{ .pure = false }, config),
@@ -395,6 +413,7 @@ fn printFiles(
     }
 
     try stdout_writer.interface.flush();
+    return matched;
 }
 
 fn printHelp(io: std.Io) !void {
