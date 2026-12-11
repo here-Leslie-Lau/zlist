@@ -35,6 +35,7 @@ Already pretty capable for a learning project:
 *   **Filters** by file/directory, extension, name substring, size, and modified time.
 *   **Summary report (`--report`)** with file and folder counts.
 *   **JSONL output (`--jsonl`)** for scripts, `jq`, and agents (with optional `-l` and `-g` metadata, and `--report`).
+*   **Script-friendly exit status (`--exit-status`)** returning `1` when nothing matches (works in all modes) and `2` on errors.
 *   **Git integration** for file status in long view (`-g`) and skipping gitignored entries (`-I`).
 *   **Custom icons and colors** via a `.zon` config file (`-C`).
 
@@ -137,6 +138,7 @@ Recursion:
 Output:
   -1, --oneline                One entry per line (ignored with -l and -r)
       --jsonl                  One JSON object per line
+      --exit-status            Exit with status 1 if no entries match
   -p, --pure                   Plain names only, no colors or icons
       --color <WHEN>           Color output: auto, always, never [default: auto]
       --report                 Show file and folder totals

@@ -157,3 +157,19 @@ zl --jsonl -r -I -l --size gt:10K --report
 ```bash
 zl --jsonl -r -I -l --size gt:10K | jq -r '.path'
 ```
+
+## Exit Status
+
+By default `zl` exits `0` even when a filter matches nothing, and `2` on bad flags or missing paths. Pass `--exit-status` (similar to `jq -e`) to exit `1` when nothing matches. Works across all output modes.
+
+**Branch directly in a shell script:**
+```bash
+if zl -r -I --size gt:10M --exit-status >/dev/null; then
+    echo "found large files"
+fi
+```
+
+**Use with `--jsonl` and `jq`:**
+```bash
+zl --jsonl -r -I --match main --exit-status | jq -r '.path'
+```
