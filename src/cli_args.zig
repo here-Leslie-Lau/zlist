@@ -22,14 +22,12 @@ pub const CliConfig = struct {
     exit_status: bool = false,
     output_mode: OutputMode,
     color_use: render.ColorUse,
-    /// From `-C/--config`. Null keeps built-in defaults.
-    config_path: ?[]const u8 = null,
     paths: []const []const u8,
 };
 
 const default_paths = [_][]const u8{"."};
 
-pub inline fn parseCliConfig(allocator: std.mem.Allocator, res: anytype) !CliConfig {
+pub inline fn parseCliConfig(allocator: std.mem.Allocator, res: anytype, legacy_r_flag: bool) !CliConfig {
     var opt = zlist.FilesOptions{ .recursion_level = 0 };
     var pure = false;
     var paths: []const []const u8 = &default_paths;
@@ -65,7 +63,10 @@ pub inline fn parseCliConfig(allocator: std.mem.Allocator, res: anytype) !CliCon
         opt.sort_type = sort;
     }
 
-    if (res.args.reverse != 0) {
+    const short_reverse = if (legacy_r_flag) res.args.R != 0 else res.args.r != 0;
+    const short_recursive = if (legacy_r_flag) res.args.r != 0 else res.args.R != 0;
+
+    if (res.args.reverse != 0 or short_reverse) {
         opt.reverse = true;
     }
 
@@ -94,7 +95,7 @@ pub inline fn parseCliConfig(allocator: std.mem.Allocator, res: anytype) !CliCon
 
     const is_jsonl = res.args.jsonl != 0;
     const is_long = res.args.long != 0;
-    const is_recursive = res.args.recursive != 0 or res.args.level != null;
+    const is_recursive = res.args.recursive != 0 or short_recursive or res.args.level != null;
 
     if (res.args.level) |level| {
         opt.recursion_level = level;
@@ -142,7 +143,6 @@ pub inline fn parseCliConfig(allocator: std.mem.Allocator, res: anytype) !CliCon
         .exit_status = res.args.@"exit-status" != 0,
         .output_mode = output_mode,
         .color_use = color_use,
-        .config_path = res.args.config,
         .paths = paths,
     };
 }

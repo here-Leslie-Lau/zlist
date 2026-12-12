@@ -35,6 +35,8 @@ pub const Config = struct {
     inherit_symlink: bool = false,
     /// When true, inherits the icon and color for dir symlinks
     inherit_dir_symlink: bool = false,
+    /// Keep the old -r (recursive) and -R (reverse) short flags
+    legacy_r_flag: bool = false,
 };
 
 /// ZON wire format. Every field is optional so partial files keep defaults.
@@ -43,6 +45,7 @@ const File = struct {
     colors: ?Colors = null,
     inherit_symlink: ?bool = null,
     inherit_dir_symlink: ?bool = null,
+    legacy_r_flag: ?bool = null,
 
     const Icons = struct {
         dir: ?[]const u8 = null,
@@ -127,6 +130,7 @@ fn configFromFile(allocator: std.mem.Allocator, file: File) !Config {
 
     if (file.inherit_symlink) |inherit_symlink| config.inherit_symlink = inherit_symlink;
     if (file.inherit_dir_symlink) |inherit_dir_symlink| config.inherit_dir_symlink = inherit_dir_symlink;
+    if (file.legacy_r_flag) |legacy_r_flag| config.legacy_r_flag = legacy_r_flag;
 
     return config;
 }

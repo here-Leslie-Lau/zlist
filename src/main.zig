@@ -25,10 +25,12 @@ const params_desc =
     \\    --du
     \\-G, --dir-grouping <DIRGROUPING>
     \\-s, --sort <SORTTYPE>
-    \\-r, --reverse
+    \\-r
+    \\    --reverse
     \\    --size <str>...
     \\    --changed-within <str>
-    \\-R, --recursive
+    \\-R
+    \\    --recursive
     \\-L, --level <INT>
     \\    --root-display <ROOTDISPLAY>
     \\-p, --pure
@@ -90,7 +92,7 @@ const help_text =
     \\  -p, --pure                   Plain names only, no colors or icons
     \\      --color <WHEN>           Color output: auto, always, never [default: auto]
     \\      --report                 Show file and folder totals
-    \\  -C, --config <FILE>          Load icons/colors from a .zon file
+    \\  -C, --config <FILE>          Load config from a .zon file
     \\  -h, --help                   Show this help
     \\
 ;
@@ -153,7 +155,16 @@ pub fn main(init: std.process.Init.Minimal) !u8 {
         return @backingInt(ExitCode.ok);
     }
 
-    const cli = cli_args.parseCliConfig(allocator, res) catch |err| switch (err) {
+    const config = cfg.load(allocator, io, res.args.config) catch |err| {
+        if (res.args.config) |config_path| {
+            std.debug.print("zl: failed to load config '{s}': {s}\n", .{ config_path, @errorName(err) });
+        } else {
+            std.debug.print("zl: failed to load config: {s}\n", .{@errorName(err)});
+        }
+        return @backingInt(ExitCode.err);
+    };
+
+    const cli = cli_args.parseCliConfig(allocator, res, config.legacy_r_flag) catch |err| switch (err) {
         error.InvalidChangedWithin => {
             printInvalidChangedWithin();
             return @backingInt(ExitCode.err);
@@ -168,19 +179,6 @@ pub fn main(init: std.process.Init.Minimal) !u8 {
         },
         else => return err,
     };
-
-    // JSONL skips visual config (.zon only holds icons and colors).
-    const config = if (cli.output_mode == .jsonl)
-        cfg.Config{}
-    else
-        cfg.load(allocator, io, cli.config_path) catch |err| {
-            if (cli.config_path) |config_path| {
-                std.debug.print("zl: failed to load config '{s}': {s}\n", .{ config_path, @errorName(err) });
-            } else {
-                std.debug.print("zl: failed to load config: {s}\n", .{@errorName(err)});
-            }
-            return @backingInt(ExitCode.err);
-        };
 
     var file_paths = try std.ArrayList([]const u8).initCapacity(allocator, cli.paths.len);
     var dir_paths = try std.ArrayList([]const u8).initCapacity(allocator, cli.paths.len);
