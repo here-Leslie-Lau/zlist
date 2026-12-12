@@ -25,10 +25,10 @@ const params_desc =
     \\    --du
     \\-G, --dir-grouping <DIRGROUPING>
     \\-s, --sort <SORTTYPE>
-    \\-R, --reverse
+    \\-r, --reverse
     \\    --size <str>...
     \\    --changed-within <str>
-    \\-r, --recursive
+    \\-R, --recursive
     \\-L, --level <INT>
     \\    --root-display <ROOTDISPLAY>
     \\-p, --pure
@@ -75,16 +75,16 @@ const help_text =
     \\
     \\Sort:
     \\  -s, --sort <BY>              Sort by: name, length, mtime, size [default: name]
-    \\  -R, --reverse                Reverse sort order
+    \\  -r, --reverse                Reverse sort order
     \\  -G, --dir-grouping <POS>     Group dirs: none, before, after [default: none]
     \\
     \\Recursion:
-    \\  -r, --recursive              Recurse into subdirectories (same as -L 0)
+    \\  -R, --recursive              Recurse into subdirectories (same as -L 0)
     \\  -L, --level <N>              Max recursion depth (0 = unlimited)
     \\      --root-display <STYLE>   Root label in tree view: dot, name, none [default: dot]
     \\
     \\Output:
-    \\  -1, --oneline                One entry per line (ignored with -l and -r)
+    \\  -1, --oneline                One entry per line (ignored with -l and -R)
     \\      --jsonl                  One JSON object per line
     \\      --exit-status            Exit with status 1 if no entries match
     \\  -p, --pure                   Plain names only, no colors or icons
