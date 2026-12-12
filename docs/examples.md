@@ -77,7 +77,7 @@ zl --du -s size -l
 
 **Basic recursive listing with infinite depth:**
 ```bash
-zl -r
+zl -R
 ```
 
 **Limit recursion to 2 levels deep:**
@@ -118,7 +118,7 @@ zl --changed-within 7d
 
 **Show summary report:**
 ```bash
-zl -R
+zl --report
 ```
 
 **Show Git status, which must be used with long view:**
@@ -143,19 +143,19 @@ zl --jsonl -l --no-user --no-group --no-permissions
 
 **Recursive scan, skipping gitignored files:**
 ```bash
-zl --jsonl -r -I
-zl --jsonl -r -I -L 2
+zl --jsonl -R -I
+zl --jsonl -R -I -L 2
 ```
 
 **Recursive filter with a trailing summary line:**
 ```bash
-zl --jsonl -r -I --match main --report
-zl --jsonl -r -I -l --size gt:10K --report
+zl --jsonl -R -I --match main --report
+zl --jsonl -R -I -l --size gt:10K --report
 ```
 
 **Pipe into `jq` (e.g. print paths of files larger than 10K):**
 ```bash
-zl --jsonl -r -I -l --size gt:10K | jq -r '.path'
+zl --jsonl -R -I -l --size gt:10K | jq -r '.path'
 ```
 
 ## Exit Status
@@ -164,12 +164,12 @@ By default `zl` exits `0` even when a filter matches nothing, and `2` on bad fla
 
 **Branch directly in a shell script:**
 ```bash
-if zl -r -I --size gt:10M --exit-status >/dev/null; then
+if zl -R -I --size gt:10M --exit-status >/dev/null; then
     echo "found large files"
 fi
 ```
 
 **Use with `--jsonl` and `jq`:**
 ```bash
-zl --jsonl -r -I --match main --exit-status | jq -r '.path'
+zl --jsonl -R -I --match main --exit-status | jq -r '.path'
 ```

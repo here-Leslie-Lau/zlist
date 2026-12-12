@@ -30,7 +30,10 @@ Leave a field out and the built-in value sticks. `by_ext` only overrides that ex
     },
     .inherit_symlink = false,
     .inherit_dir_symlink = false,
+    .legacy_r_flag = false,
 }
 ```
 
 Color names are the usual terminal ones: `bright_blue`, `bright_green`, `red`, and so on.
+
+Set `.legacy_r_flag = true` if you're used to the old `-r` (recursive) / `-R` (reverse) short flags. The long flags (`--recursive`, `--reverse`) always mean what they say.
