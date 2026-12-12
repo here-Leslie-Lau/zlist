@@ -31,7 +31,7 @@ Already pretty capable for a learning project:
 *   **Long view (`-l`)** with permissions, owner, size, timestamps, and toggleable columns.
 *   **Recursive directory sizes (`--du`)** for long view and size sorting.
 *   **Sorting** by name, length, modification time, size, and directory grouping (`-G`).
-*   **Recursive tree view (`-r`)** with optional depth limits (`-L`).
+*   **Recursive tree view (`-R`)** with optional depth limits (`-L`).
 *   **Filters** by file/directory, extension, name substring, size, and modified time.
 *   **Summary report (`--report`)** with file and folder counts.
 *   **JSONL output (`--jsonl`)** for scripts, `jq`, and agents (with optional `-l` and `-g` metadata, and `--report`).
@@ -127,28 +127,28 @@ Filter:
 
 Sort:
   -s, --sort <BY>              Sort by: name, length, mtime, size [default: name]
-  -R, --reverse                Reverse sort order
+  -r, --reverse                Reverse sort order
   -G, --dir-grouping <POS>     Group dirs: none, before, after [default: none]
 
 Recursion:
-  -r, --recursive              Recurse into subdirectories (same as -L 0)
+  -R, --recursive              Recurse into subdirectories (same as -L 0)
   -L, --level <N>              Max recursion depth (0 = unlimited)
       --root-display <STYLE>   Root label in tree view: dot, name, none [default: dot]
 
 Output:
-  -1, --oneline                One entry per line (ignored with -l and -r)
+  -1, --oneline                One entry per line (ignored with -l and -R)
       --jsonl                  One JSON object per line
       --exit-status            Exit with status 1 if no entries match
   -p, --pure                   Plain names only, no colors or icons
       --color <WHEN>           Color output: auto, always, never [default: auto]
       --report                 Show file and folder totals
-  -C, --config <FILE>          Load icons/colors from a .zon file
+  -C, --config <FILE>          Load config from a .zon file
   -h, --help                   Show this help
 ```
 
 For common usage examples, see [zlist examples](docs/examples.md).
 
-Icons and colors are configurable via a `.zon` file:
+Icons, colors, and a few CLI options can be set in a `.zon` file:
 
 ```bash
 zl -C zlist.zon
@@ -230,7 +230,7 @@ Numbers move with cache, load, and FS. YMMV.
 *   [x] Color output & Nerd Font icons
 *   [x] Detailed file stats
 *   [x] Sorting by name (default), length, and modification time
-*   [x] Recursive directory traversal (`-r`)
+*   [x] Recursive directory traversal (`-R`)
 *   [x] Depth control for recursion (`-L`)
 *   [x] Clean output mode (`-p`)
 *   [x] Filter by files or directories (`-d`, `-D`)
