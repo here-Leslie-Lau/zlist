@@ -368,7 +368,7 @@ pub fn listRecursive(
             };
             defer sub_dir.close(files.io);
 
-            var sub_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+            var sub_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
             defer sub_arena.deinit();
 
             var sub_files = try zlist.Files.init(
