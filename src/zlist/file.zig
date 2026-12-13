@@ -549,15 +549,37 @@ pub const File = struct {
 
     /// convert size in bytes to human-readable format
     pub inline fn humanSize(self: Self, buf: []u8) ![]u8 {
-        var size = self.effectiveSize() orelse {
+        const bytes = self.effectiveSize() orelse {
             return std.fmt.bufPrint(buf, "?B", .{});
         };
-        var i: usize = 0;
-        while (i < size_units.len - 1 and size >= 1024) : (i += 1) {
-            size = size >> 10; // divide by 1024
+        if (bytes < 1024) {
+            return std.fmt.bufPrint(buf, "{d}B", .{bytes});
         }
 
-        return std.fmt.bufPrint(buf, "{d}{s}", .{ size, size_units[i] });
+        // Pick the largest unit (K/M/G/T) that fits.
+        var unit_idx: usize = 0;
+        var unit_size: u64 = 1;
+        while (unit_idx < size_units.len - 1 and bytes >= (unit_size << 10)) : (unit_idx += 1) {
+            unit_size <<= 10;
+        }
+
+        // Round remainder to 1 decimal place without floats (+ unit_size/2 for half-up).
+        var whole = bytes / unit_size;
+        const rem = bytes % unit_size;
+        var tenths = (rem * 10 + unit_size / 2) / unit_size;
+        if (tenths == 10) {
+            whole += 1;
+            tenths = 0;
+        }
+
+        // Carry to next unit if rounding hit 1024 (e.g. 1023.95K -> 1.0M).
+        if (whole >= 1024 and unit_idx < size_units.len - 1) {
+            unit_idx += 1;
+            whole = 1;
+            tenths = 0;
+        }
+
+        return std.fmt.bufPrint(buf, "{d}.{d}{s}", .{ whole, tenths, size_units[unit_idx] });
     }
 
     /// Format modification time for long view.
