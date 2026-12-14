@@ -18,6 +18,32 @@ inline fn wallSeconds() i64 {
     return ts.sec;
 }
 
+/// POSIX `struct tm` layout shared by Darwin, glibc, musl, and BSDs.
+const Tm = extern struct {
+    tm_sec: c_int,
+    tm_min: c_int,
+    tm_hour: c_int,
+    tm_mday: c_int,
+    tm_mon: c_int,
+    tm_year: c_int,
+    tm_wday: c_int,
+    tm_yday: c_int,
+    tm_isdst: c_int,
+    tm_gmtoff: c_long,
+    tm_zone: ?[*:0]const u8,
+};
+
+extern "c" fn localtime_r(timer: *const std.c.time_t, result: *Tm) ?*Tm;
+
+/// Local UTC offset in seconds (e.g. +28800 for UTC+8). Falls back to 0 on Windows or error.
+inline fn localUtcOffsetSeconds(now_secs: i64) i64 {
+    if (builtin.os.tag == .windows) return 0;
+    const t: std.c.time_t = @intCast(now_secs);
+    var tm: Tm = undefined;
+    if (localtime_r(&t, &tm) == null) return 0;
+    return @intCast(tm.tm_gmtoff);
+}
+
 // Date calculation algorithm developed by Neri/Schneider (2021): https://arxiv.org/abs/2102.06959v1
 // Originally written in C++ version (https://github.com/cassioneri/calendar) of the
 // mentioned paper.
@@ -582,22 +608,26 @@ pub const File = struct {
         return std.fmt.bufPrint(buf, "{d}.{d}{s}", .{ whole, tenths, size_units[unit_idx] });
     }
 
-    /// Format modification time for long view.
+    /// Format modification time for long view in local time.
     /// Within ~6 months: "09 Jul 18:21"; older: "09 Jul  2025".
     pub inline fn formatTime(self: Self, buf: []u8) ![]u8 {
         const mtime_secs = self.stat_t.?.mtime.toSeconds();
-        const epoch_seconds: u64 = @intCast(@max(mtime_secs, 0));
-        const epoch_day = epoch_seconds / 86_400;
-        // Date calculated by the Neri/Schneider algorithm
+        const now_secs = wallSeconds();
+        return formatTimeWithOffset(mtime_secs, now_secs, localUtcOffsetSeconds(now_secs), buf);
+    }
+
+    fn formatTimeWithOffset(mtime_secs: i64, now_secs: i64, utc_offset_secs: i64, buf: []u8) ![]u8 {
+        // Shift UTC timestamp into local time before splitting into date and HH:MM.
+        const local_secs: u64 = @intCast(@max(mtime_secs +| utc_offset_secs, 0));
+        const epoch_day = local_secs / 86_400;
         const date = rdToDateCpp(@intCast(epoch_day));
 
-        // Leftover seconds used to calculate the day-time
-        const day_leftover_sec = epoch_seconds % 86_400;
+        const day_leftover_sec = local_secs % 86_400;
         const hour = day_leftover_sec / 3600;
         const min = (day_leftover_sec % 3600) / 60;
 
-        // Recent enough: day mon HH:MM. Older: day mon  YYYY (double space keeps width aligned).
-        if (wallSeconds() - mtime_secs < six_months_secs) {
+        // Use raw UTC timestamps for the 6-month cutoff so timezone offset cancels out.
+        if (now_secs - mtime_secs < six_months_secs) {
             return std.fmt.bufPrint(buf, "{d:0>2} {s} {d:0>2}:{d:0>2}", .{
                 date.day,
                 month_names[date.month - 1],
