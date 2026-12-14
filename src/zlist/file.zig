@@ -608,17 +608,33 @@ pub const File = struct {
         return std.fmt.bufPrint(buf, "{d}.{d}{s}", .{ whole, tenths, size_units[unit_idx] });
     }
 
+    /// Snapshot of current wall clock and local UTC offset, reused across a listing
+    /// so formatting many files doesn't repeat `clock_gettime` and `localtime_r`.
+    pub const TimeContext = struct {
+        now_secs: i64,
+        utc_offset_secs: i64,
+
+        pub inline fn current() TimeContext {
+            const now_secs = wallSeconds();
+            return .{
+                .now_secs = now_secs,
+                .utc_offset_secs = localUtcOffsetSeconds(now_secs),
+            };
+        }
+    };
+
     /// Format modification time for long view in local time.
     /// Within ~6 months: "09 Jul 18:21"; older: "09 Jul  2025".
     pub inline fn formatTime(self: Self, buf: []u8) ![]u8 {
-        const mtime_secs = self.stat_t.?.mtime.toSeconds();
-        const now_secs = wallSeconds();
-        return formatTimeWithOffset(mtime_secs, now_secs, localUtcOffsetSeconds(now_secs), buf);
+        return self.formatTimeWithContext(.current(), buf);
     }
 
-    fn formatTimeWithOffset(mtime_secs: i64, now_secs: i64, utc_offset_secs: i64, buf: []u8) ![]u8 {
+    /// Same as `formatTime`, but reuses a precomputed `TimeContext`.
+    pub inline fn formatTimeWithContext(self: Self, ctx: TimeContext, buf: []u8) ![]u8 {
+        const mtime_secs = self.stat_t.?.mtime.toSeconds();
+
         // Shift UTC timestamp into local time before splitting into date and HH:MM.
-        const local_secs: u64 = @intCast(@max(mtime_secs +| utc_offset_secs, 0));
+        const local_secs: u64 = @intCast(@max(mtime_secs +| ctx.utc_offset_secs, 0));
         const epoch_day = local_secs / 86_400;
         const date = rdToDateCpp(@intCast(epoch_day));
 
@@ -627,7 +643,7 @@ pub const File = struct {
         const min = (day_leftover_sec % 3600) / 60;
 
         // Use raw UTC timestamps for the 6-month cutoff so timezone offset cancels out.
-        if (now_secs - mtime_secs < six_months_secs) {
+        if (ctx.now_secs - mtime_secs < six_months_secs) {
             return std.fmt.bufPrint(buf, "{d:0>2} {s} {d:0>2}:{d:0>2}", .{
                 date.day,
                 month_names[date.month - 1],
