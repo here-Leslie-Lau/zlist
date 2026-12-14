@@ -64,7 +64,7 @@ const PrintMode = enum {
 
 const icon_inventory = std.StaticStringMap([]const u8).initComptime(.{
     .{ ".zig", " " },
-    .{ ".zon", " " },
+    .{ ".zon", " " },
     .{ ".go", " " },
     .{ ".rs", " " },
     .{ ".c", " " },
