@@ -242,18 +242,23 @@ pub fn listDetail(
 
     const show_git = files.hasGitStatus() and !mode_opt.pure;
 
+    // Grab wall clock and timezone offset once instead of per entry.
+    const time_ctx: zlist.File.TimeContext = if (view_opt.show_time) .current() else undefined;
+
     // calculate column widths
     const git_len: usize = if (view_opt.header) 3 else 1;
     var user_len: usize = if (view_opt.header) 4 else 0;
     var group_len: usize = if (view_opt.header) 5 else 0;
     var size_len: usize = 4;
-    var time_len: usize = if (view_opt.header) 4 else 0;
+    // "09 Jul 18:21" and "09 Jul  2025" are always 12 bytes wide.
+    const time_len: usize = 12;
 
-    for (files.entries()) |val| {
-        if (view_opt.show_user) user_len = @max(user_len, val.username.len);
-        if (view_opt.show_group) group_len = @max(group_len, val.groupname.len);
-        if (view_opt.show_size) size_len = @max(size_len, (try val.humanSize(&size_buf)).len);
-        if (view_opt.show_time) time_len = @max(time_len, (try val.formatTime(&time_buf)).len);
+    if (view_opt.show_user or view_opt.show_group or view_opt.show_size) {
+        for (files.entries()) |val| {
+            if (view_opt.show_user) user_len = @max(user_len, val.username.len);
+            if (view_opt.show_group) group_len = @max(group_len, val.groupname.len);
+            if (view_opt.show_size) size_len = @max(size_len, (try val.humanSize(&size_buf)).len);
+        }
     }
 
     if (view_opt.header) {
@@ -282,7 +287,7 @@ pub fn listDetail(
         if (view_opt.show_user) try term.writer.print("{s:<[1]} ", .{ val.username, user_len });
         if (view_opt.show_group) try term.writer.print("{s:<[1]} ", .{ val.groupname, group_len });
         if (view_opt.show_size) try term.writer.print("{s:>[1]} ", .{ try val.humanSize(&size_buf), size_len });
-        if (view_opt.show_time) try term.writer.print("{s:>[1]} ", .{ try val.formatTime(&time_buf), time_len });
+        if (view_opt.show_time) try term.writer.print("{s:>[1]} ", .{ try val.formatTimeWithContext(time_ctx, &time_buf), time_len });
         if (view_opt.show_icon and !mode_opt.pure) try term.writer.print("{s}", .{getIcon(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config)});
         try term.writer.print("{s}", .{try val.formatLongDisplayName(&display_name_buf)});
 
