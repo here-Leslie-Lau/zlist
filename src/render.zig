@@ -426,12 +426,18 @@ fn listRecursiveStream(
             defer sub_dir.close(files.io);
             defer _ = sub_arena.reset(.retain_capacity);
 
-            var sub_files = try zlist.Files.init(
+            var sub_files = zlist.Files.init(
                 sub_arena.allocator(),
                 files.io,
                 sub_dir,
                 files.options(),
-            );
+            ) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => {
+                    try term.writer.print("\x1b[31mzl: cannot read directory '{s}': {s}\x1b[0m\n", .{ val.name, @errorName(err) });
+                    continue;
+                },
+            };
             sub_files.setRecursionLevel(files.nextRecursionLevel());
 
             // Extend indent for children, then restore it on return.
@@ -500,16 +506,21 @@ fn buildFilteredTree(
                 defer sub_dir.close(files.io);
                 defer _ = sub_arena.reset(.retain_capacity);
 
-                var sub_files = try zlist.Files.init(
+                if (zlist.Files.init(
                     sub_arena.allocator(),
                     files.io,
                     sub_dir,
                     files.options(),
-                );
-                sub_files.setRecursionLevel(files.nextRecursionLevel());
+                )) |loaded| {
+                    var sub_files = loaded;
+                    sub_files.setRecursionLevel(files.nextRecursionLevel());
 
-                children = try buildFilteredTree(tree_alloc, &sub_files, sub_dir);
-                files.addReportTotals(sub_files);
+                    children = try buildFilteredTree(tree_alloc, &sub_files, sub_dir);
+                    files.addReportTotals(sub_files);
+                } else |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => std.debug.print("zl: cannot read directory '{s}': {s}\n", .{ val.name, @errorName(err) }),
+                }
             } else |err| {
                 std.debug.print("zl: cannot open directory '{s}': {s}\n", .{ val.name, @errorName(err) });
             }

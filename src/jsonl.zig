@@ -139,7 +139,13 @@ fn walkDir(
         var sub_arena = std.heap.ArenaAllocator.init(backing_allocator);
         defer sub_arena.deinit();
 
-        var sub_files = try zlist.Files.init(sub_arena.allocator(), files.io, sub_dir, files.options());
+        var sub_files = zlist.Files.init(sub_arena.allocator(), files.io, sub_dir, files.options()) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                std.debug.print("zl: cannot read directory '{s}': {s}\n", .{ path_buf.items, @errorName(err) });
+                continue;
+            },
+        };
         sub_files.setRecursionLevel(files.nextRecursionLevel());
 
         try walkDir(backing_allocator, writer, &sub_files, sub_dir, path_buf, detail, report);
