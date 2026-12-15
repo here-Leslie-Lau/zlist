@@ -368,7 +368,7 @@ fn printFiles(
         return false;
     }
 
-    var stdout_buf: [4096]u8 = undefined;
+    var stdout_buf: [32 * 1024]u8 = undefined;
     var stdout_writer = stdout_file.writer(io, &stdout_buf);
     const term = try render.getTerminal(io, &stdout_writer.interface, stdout_file, cli.color_use);
     var matched = true;
