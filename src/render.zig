@@ -393,6 +393,23 @@ pub fn listRecursive(
         try printTreeRoot(term, root_dir, root_display, config);
     }
 
+    var prefix_buf: std.ArrayList(u8) = .empty;
+    defer prefix_buf.deinit(std.heap.c_allocator);
+    try prefix_buf.appendSlice(std.heap.c_allocator, prefix);
+
+    return listRecursiveStream(files, term, &prefix_buf, first, dir, mode_opt, root_display, config);
+}
+
+fn listRecursiveStream(
+    files: *zlist.Files,
+    term: Terminal,
+    prefix_buf: *std.ArrayList(u8),
+    first: bool,
+    dir: std.Io.Dir,
+    comptime mode_opt: ModeOptionsComptime,
+    root_display: RootDisplay,
+    config: cfg.Config,
+) !bool {
     if (files.recursionLimitReached()) {
         return false;
     }
@@ -402,12 +419,16 @@ pub fn listRecursive(
     const total = entries.len;
     var matched = false;
 
+    // Reuse one arena across sibling subdirs at this depth.
+    var sub_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
+    defer sub_arena.deinit();
+
     for (entries, 0..) |val, i| {
         if (!val.traversal_only) matched = true;
         const is_last = (i == total - 1);
         const connector = branchConnector(first, root_display, is_last);
 
-        try printTreeEntry(term, prefix, connector, .{
+        try printTreeEntry(term, prefix_buf.items, connector, .{
             .name = val.name,
             .is_dir = val.is_dir,
             .is_symlink = val.is_symlink,
@@ -421,9 +442,7 @@ pub fn listRecursive(
                 continue;
             };
             defer sub_dir.close(files.io);
-
-            var sub_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
-            defer sub_arena.deinit();
+            defer _ = sub_arena.reset(.retain_capacity);
 
             var sub_files = try zlist.Files.init(
                 sub_arena.allocator(),
@@ -433,15 +452,13 @@ pub fn listRecursive(
             );
             sub_files.setRecursionLevel(files.nextRecursionLevel());
 
-            const child_connector = childPrefix(first, root_display, is_last);
+            // Extend indent for children, then restore it on return.
+            const saved_len = prefix_buf.items.len;
+            defer prefix_buf.items.len = saved_len;
 
-            var prefix_builder = try std.ArrayList(u8).initCapacity(files.allocator, prefix.len + child_connector.len);
-            defer prefix_builder.deinit(files.allocator);
+            try prefix_buf.appendSlice(std.heap.c_allocator, childPrefix(first, root_display, is_last));
 
-            try prefix_builder.appendSlice(files.allocator, prefix);
-            try prefix_builder.appendSlice(files.allocator, child_connector);
-
-            if (try listRecursive(root_dir, &sub_files, term, prefix_builder.items, false, sub_dir, mode_opt, root_display, config)) {
+            if (try listRecursiveStream(&sub_files, term, prefix_buf, false, sub_dir, mode_opt, root_display, config)) {
                 matched = true;
             }
 
@@ -489,16 +506,17 @@ fn buildFilteredTree(
     const can_descend = files.canRecurseIntoChildren();
     var kept: std.ArrayList(TreeNode) = .empty;
 
+    // Reuse one arena across sibling subdirs; only surviving names are copied to tree_alloc.
+    var sub_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
+    defer sub_arena.deinit();
+
     for (files.entries()) |val| {
         var children: []TreeNode = &.{};
 
         if (val.is_dir and can_descend) {
             if (dir.openDir(files.io, val.name, .{ .iterate = true })) |sub_dir| {
                 defer sub_dir.close(files.io);
-
-                // Scan each subdir in its own arena; only surviving names are copied to tree_alloc.
-                var sub_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
-                defer sub_arena.deinit();
+                defer _ = sub_arena.reset(.retain_capacity);
 
                 var sub_files = try zlist.Files.init(
                     sub_arena.allocator(),
