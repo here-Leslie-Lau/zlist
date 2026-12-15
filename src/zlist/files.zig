@@ -119,7 +119,7 @@ pub const Files = struct {
                 }
             }
 
-            if (opt.report) {
+            if (opt.report and !item.traversal_only) {
                 if (item.is_dir) {
                     total_folders += 1;
                 } else {
@@ -265,7 +265,7 @@ pub const Files = struct {
                     }
                 }
 
-                if (opt.report) {
+                if (opt.report and !item.traversal_only) {
                     if (item.is_dir) {
                         total_folders += 1;
                     } else {
