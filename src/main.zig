@@ -390,6 +390,11 @@ fn printFiles(
                 true => try render.listRecursive(root_dir, files, term, "", true, opened_dir, .{ .pure = true }, cli.root_display, config),
                 false => try render.listRecursive(root_dir, files, term, "", true, opened_dir, .{ .pure = false }, cli.root_display, config),
             };
+            // Filtered recursive runs skip printing the root when nothing matches.
+            if (!matched) {
+                try printNoFiles(io, stdout_file);
+                return false;
+            }
         } else switch (cli.pure) {
             true => try render.list(files.*, term, stdout_file.handle, .{ .pure = true }, config),
             false => try render.list(files.*, term, stdout_file.handle, .{ .pure = false }, config),

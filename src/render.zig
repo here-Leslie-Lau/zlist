@@ -305,6 +305,16 @@ const TreeEntry = struct {
     is_symlink_to_dir: bool,
 };
 
+const TreeNode = struct {
+    entry: TreeEntry,
+    children: []TreeNode = &.{},
+};
+
+/// True when active filters can leave traversal-only dirs that may need pruning.
+inline fn hasEntryFilter(opt: zlist.FilesOptions) bool {
+    return opt.matches != null or opt.size_range != null or opt.changed_within != null;
+}
+
 inline fn branchConnector(first: bool, root_display: RootDisplay, is_last: bool) []const u8 {
     if (first and root_display == .none) return "";
     return if (is_last) "└──" else "├──";
@@ -374,6 +384,11 @@ pub fn listRecursive(
     root_display: RootDisplay,
     config: cfg.Config,
 ) !bool {
+    // Filtered trees need pruning before printing; unfiltered runs stream directly.
+    if (first and hasEntryFilter(files.options())) {
+        return listRecursiveFiltered(root_dir, files, term, dir, mode_opt, root_display, config);
+    }
+
     if (first) {
         try printTreeRoot(term, root_dir, root_display, config);
     }
@@ -436,6 +451,112 @@ pub fn listRecursive(
     }
 
     return matched;
+}
+
+/// Prune empty traversal-only branches before printing so connectors (`├──`/`└──`)
+/// stay accurate and an empty result prints nothing.
+fn listRecursiveFiltered(
+    root_dir: []const u8,
+    files: *zlist.Files,
+    term: Terminal,
+    dir: std.Io.Dir,
+    comptime mode_opt: ModeOptionsComptime,
+    root_display: RootDisplay,
+    config: cfg.Config,
+) !bool {
+    var tree_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
+    defer tree_arena.deinit();
+
+    const nodes = try buildFilteredTree(tree_arena.allocator(), files, dir);
+    if (nodes.len == 0) return false;
+
+    try printTreeRoot(term, root_dir, root_display, config);
+
+    var prefix_buf: std.ArrayList(u8) = .empty;
+    defer prefix_buf.deinit(tree_arena.allocator());
+    try printFilteredNodes(tree_arena.allocator(), term, nodes, &prefix_buf, true, mode_opt, root_display, config);
+    return true;
+}
+
+/// Collect matching entries and only the traversal-only dirs that lead to them.
+fn buildFilteredTree(
+    tree_alloc: std.mem.Allocator,
+    files: *zlist.Files,
+    dir: std.Io.Dir,
+) ![]TreeNode {
+    if (files.recursionLimitReached()) return &.{};
+
+    const can_descend = files.canRecurseIntoChildren();
+    var kept: std.ArrayList(TreeNode) = .empty;
+
+    for (files.entries()) |val| {
+        var children: []TreeNode = &.{};
+
+        if (val.is_dir and can_descend) {
+            if (dir.openDir(files.io, val.name, .{ .iterate = true })) |sub_dir| {
+                defer sub_dir.close(files.io);
+
+                // Scan each subdir in its own arena; only surviving names are copied to tree_alloc.
+                var sub_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
+                defer sub_arena.deinit();
+
+                var sub_files = try zlist.Files.init(
+                    sub_arena.allocator(),
+                    files.io,
+                    sub_dir,
+                    files.options(),
+                );
+                sub_files.setRecursionLevel(files.nextRecursionLevel());
+
+                children = try buildFilteredTree(tree_alloc, &sub_files, sub_dir);
+                files.addReportTotals(sub_files);
+            } else |err| {
+                std.debug.print("zl: cannot open directory '{s}': {s}\n", .{ val.name, @errorName(err) });
+            }
+        }
+
+        // Drop traversal-only dirs that ended up with no matching descendants.
+        if (val.traversal_only and children.len == 0) continue;
+
+        try kept.append(tree_alloc, .{
+            .entry = .{
+                .name = try tree_alloc.dupe(u8, val.name),
+                .is_dir = val.is_dir,
+                .is_symlink = val.is_symlink,
+                .is_symlink_to_dir = val.is_symlink_to_dir,
+            },
+            .children = children,
+        });
+    }
+
+    return kept.items;
+}
+
+/// Print an already-pruned tree, reusing `prefix_buf` across levels.
+fn printFilteredNodes(
+    alloc: std.mem.Allocator,
+    term: Terminal,
+    nodes: []const TreeNode,
+    prefix_buf: *std.ArrayList(u8),
+    first: bool,
+    comptime mode_opt: ModeOptionsComptime,
+    root_display: RootDisplay,
+    config: cfg.Config,
+) !void {
+    for (nodes, 0..) |node, i| {
+        const is_last = (i == nodes.len - 1);
+        const connector = branchConnector(first, root_display, is_last);
+        try printTreeEntry(term, prefix_buf.items, connector, node.entry, mode_opt, config);
+
+        if (node.children.len > 0) {
+            // Extend indent for children, then restore it on return.
+            const saved_len = prefix_buf.items.len;
+            defer prefix_buf.items.len = saved_len;
+
+            try prefix_buf.appendSlice(alloc, childPrefix(first, root_display, is_last));
+            try printFilteredNodes(alloc, term, node.children, prefix_buf, false, mode_opt, root_display, config);
+        }
+    }
 }
 
 /// print report after listing.
