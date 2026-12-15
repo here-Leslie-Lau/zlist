@@ -63,14 +63,14 @@ pub const Files = struct {
         else
             null;
 
-        var username_inventory = std.AutoHashMap(std.c.uid_t, []const u8).init(allocator);
+        var username_inventory: std.AutoHashMap(std.c.uid_t, []const u8) = .empty;
         errdefer deinitCachedNames(std.c.uid_t, allocator, &username_inventory);
 
-        var groupname_inventory = std.AutoHashMap(std.c.gid_t, []const u8).init(allocator);
+        var groupname_inventory: std.AutoHashMap(std.c.gid_t, []const u8) = .empty;
         errdefer deinitCachedNames(std.c.gid_t, allocator, &groupname_inventory);
 
         var loaded_git = false;
-        var git_inventory = std.StringHashMap(git.GitStatus).init(allocator);
+        var git_inventory: std.StringHashMap(git.GitStatus) = .empty;
         errdefer deinitGitInventory(allocator, &git_inventory);
 
         var it = dir.iterate();
@@ -201,14 +201,14 @@ pub const Files = struct {
         else
             null;
 
-        var username_inventory = std.AutoHashMap(std.c.uid_t, []const u8).init(allocator);
+        var username_inventory: std.AutoHashMap(std.c.uid_t, []const u8) = .empty;
         errdefer deinitCachedNames(std.c.uid_t, allocator, &username_inventory);
 
-        var groupname_inventory = std.AutoHashMap(std.c.gid_t, []const u8).init(allocator);
+        var groupname_inventory: std.AutoHashMap(std.c.gid_t, []const u8) = .empty;
         errdefer deinitCachedNames(std.c.gid_t, allocator, &groupname_inventory);
 
         var loaded_git = false;
-        var git_inventory = std.StringHashMap(git.GitStatus).init(allocator);
+        var git_inventory: std.StringHashMap(git.GitStatus) = .empty;
         errdefer deinitGitInventory(allocator, &git_inventory);
 
         const cwd = std.Io.Dir.cwd();
@@ -365,7 +365,7 @@ pub const Files = struct {
         while (names.next()) |name| {
             allocator.free(name.*);
         }
-        inventory.deinit();
+        inventory.deinit(allocator);
     }
 
     /// Free cached git status keys and destroy the map.
@@ -375,7 +375,7 @@ pub const Files = struct {
         while (names.next()) |name| {
             allocator.free(name.*);
         }
-        inventory.deinit();
+        inventory.deinit(allocator);
     }
 
     /// Return the collected file entries as a read-only slice.

@@ -544,7 +544,7 @@ pub const File = struct {
                 else
                     std.fmt.allocPrint(allocator, "{d}", .{uid})) catch return null;
 
-                ui.put(uid, owned_str) catch {
+                ui.put(allocator, uid, owned_str) catch {
                     allocator.free(owned_str);
                     return null;
                 };
@@ -563,7 +563,7 @@ pub const File = struct {
                 else
                     std.fmt.allocPrint(allocator, "{d}", .{gid})) catch return null;
 
-                gi.put(gid, owned_str) catch {
+                gi.put(allocator, gid, owned_str) catch {
                     allocator.free(owned_str);
                     return null;
                 };

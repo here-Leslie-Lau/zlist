@@ -57,7 +57,7 @@ inline fn parseStatusCode(x: u8, y: u8) GitStatus {
 }
 
 pub inline fn getFileStatuses(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !std.StringHashMap(GitStatus) {
-    var m = std.StringHashMap(GitStatus).init(allocator);
+    var m: std.StringHashMap(GitStatus) = .empty;
     errdefer deinitFileStatuses(allocator, &m);
 
     const argv = [_][]const u8{
@@ -97,7 +97,7 @@ pub inline fn getFileStatuses(allocator: std.mem.Allocator, io: std.Io, path: []
 
             const name_cp = try allocator.dupe(u8, basename);
             errdefer allocator.free(name_cp);
-            try m.put(name_cp, status);
+            try m.put(allocator, name_cp, status);
         }
     }
 
@@ -110,7 +110,7 @@ fn deinitFileStatuses(allocator: std.mem.Allocator, m: *std.StringHashMap(GitSta
     while (keys.next()) |key| {
         allocator.free(key.*);
     }
-    m.deinit();
+    m.deinit(allocator);
 }
 
 /// Cap each stdin batch below OS pipe capacity
@@ -119,7 +119,7 @@ const max_check_ignore_bytes = 8 * 1024;
 /// Names matched by `git check-ignore`, backed by a single buffer of stdout bytes.
 pub const IgnoredNames = struct {
     buf: []u8 = &.{},
-    set: std.StringHashMapUnmanaged(void) = .{},
+    set: std.StringHashMap(void) = .empty,
 
     pub fn isEmpty(self: IgnoredNames) bool {
         return self.set.count() == 0;
@@ -173,7 +173,7 @@ pub fn ignoredNames(
     const buf = try raw_out.toOwnedSlice(allocator);
     errdefer allocator.free(buf);
 
-    var set: std.StringHashMapUnmanaged(void) = .{};
+    var set: std.StringHashMap(void) = .empty;
     errdefer set.deinit(allocator);
 
     var it = std.mem.splitScalar(u8, buf, 0);
@@ -289,5 +289,5 @@ test "getFileStatuses" {
         // f**k, forgot it...
         allocator.free(filename.*);
     }
-    m.deinit();
+    m.deinit(allocator);
 }

@@ -443,6 +443,7 @@ pub inline fn getTerminal(io: std.Io, writer: anytype, f: std.Io.File, color_use
     return Terminal{
         .mode = term_mode,
         .writer = writer,
+        .style = .reset,
     };
 }
 
@@ -549,7 +550,7 @@ test "oneline prints one name per line" {
 
     var output_buf: [256]u8 = undefined;
     var output_writer: std.Io.Writer = .fixed(&output_buf);
-    const term = Terminal{ .writer = &output_writer, .mode = .no_color };
+    const term = Terminal{ .writer = &output_writer, .mode = .no_color, .style = .reset };
 
     try listOneline(files, term, .{ .pure = true }, .{});
 
@@ -580,7 +581,7 @@ test "detail size column expands to fit its widest value" {
 
     var output_buf: [4096]u8 = undefined;
     var output_writer: std.Io.Writer = .fixed(&output_buf);
-    const term = Terminal{ .writer = &output_writer, .mode = .no_color };
+    const term = Terminal{ .writer = &output_writer, .mode = .no_color, .style = .reset };
 
     const view_opt = LongViewOptions{
         .show_permissions = false,

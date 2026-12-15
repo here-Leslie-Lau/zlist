@@ -1,7 +1,7 @@
 .{
     .name = .zlist,
-    .version = "0.1.19",
-    .minimum_zig_version = "0.18.0-dev.1708+99ab0934a",
+    .version = "0.1.25",
+    .minimum_zig_version = "0.18.0-dev.1813+f034c7617",
     .dependencies = .{
         .clap = .{
             .url = "git+https://github.com/here-Leslie-Lau/zig-clap#53b1882e3a33e8bf0d40e2965701ecdd32951b83",
