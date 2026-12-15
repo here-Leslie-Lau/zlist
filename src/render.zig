@@ -42,26 +42,6 @@ pub const ColorUse = enum {
     never,
 };
 
-const PrintMode = enum {
-    Detail,
-    DetailPure,
-    DetailWithGit,
-    RecursivePrefix,
-    RecursiveWithFileMeta,
-    RecursiveWithFileMetaPure,
-
-    pub inline fn toString(self: PrintMode) []const u8 {
-        return switch (self) {
-            .Detail => "  {s:<11} {s:<8} {s:<8} {s:<8} {s:<8}  {s} {s}",
-            .DetailPure => "  {s:<11} {s:<8} {s:<8} {s:<8} {s:<8}  {s}",
-            .DetailWithGit => "    {c} {s:<11} {s:<8} {s:<8} {s:<8} {s:<8}  {s} {s}",
-            .RecursivePrefix => "{s}{s}",
-            .RecursiveWithFileMeta => " {s}{s}\n",
-            .RecursiveWithFileMetaPure => " {s}\n",
-        };
-    }
-};
-
 const icon_inventory = std.StaticStringMap([]const u8).initComptime(.{
     .{ ".zig", " " },
     .{ ".zon", " " },
@@ -333,11 +313,13 @@ inline fn printTreeRoot(
     config: cfg.Config,
 ) !void {
     switch (root_display) {
-        .dot => try term.writer.print(".\n", .{}),
+        .dot => try term.writer.writeAll(".\n"),
         .name => {
             try term.setColor(getColor(true, false, false, root_dir, config));
-            try term.writer.print("{s}{s}\n", .{ getIcon(true, false, false, root_dir, config), root_dir });
+            try term.writer.writeAll(getIcon(true, false, false, root_dir, config));
+            try term.writer.writeAll(root_dir);
             try term.setColor(Terminal.Color.reset);
+            try term.writer.writeByte('\n');
         },
         .none => {},
     }
@@ -354,21 +336,21 @@ fn printTreeEntry(
 ) !void {
     if (!mode_opt.pure) {
         try term.setColor(Terminal.Color.bright_blue);
-    }
-    try term.writer.print(comptime PrintMode.RecursivePrefix.toString(), .{ prefix, connector });
-    if (!mode_opt.pure) {
-        try term.setColor(Terminal.Color.reset);
-    }
-
-    if (!mode_opt.pure) {
+        try term.writer.writeAll(prefix);
+        try term.writer.writeAll(connector);
+        // Switch straight to the entry color; no reset needed in between.
         try term.setColor(getColor(entry.is_dir, entry.is_symlink, entry.is_symlink_to_dir, entry.name, config));
-        try term.writer.print(comptime PrintMode.RecursiveWithFileMeta.toString(), .{
-            getIcon(entry.is_dir, entry.is_symlink, entry.is_symlink_to_dir, entry.name, config),
-            entry.name,
-        });
+        try term.writer.writeByte(' ');
+        try term.writer.writeAll(getIcon(entry.is_dir, entry.is_symlink, entry.is_symlink_to_dir, entry.name, config));
+        try term.writer.writeAll(entry.name);
         try term.setColor(Terminal.Color.reset);
+        try term.writer.writeByte('\n');
     } else {
-        try term.writer.print(comptime PrintMode.RecursiveWithFileMetaPure.toString(), .{entry.name});
+        try term.writer.writeAll(prefix);
+        try term.writer.writeAll(connector);
+        try term.writer.writeByte(' ');
+        try term.writer.writeAll(entry.name);
+        try term.writer.writeByte('\n');
     }
 }
 
