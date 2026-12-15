@@ -326,6 +326,7 @@ pub fn listRecursive(
         return false;
     }
 
+    const can_descend = files.canRecurseIntoChildren();
     const entries = files.entries();
     const total = entries.len;
     var matched = false;
@@ -365,7 +366,7 @@ pub fn listRecursive(
             try term.setColor(Terminal.Color.reset);
         }
 
-        if (val.is_dir) {
+        if (val.is_dir and can_descend) {
             const sub_dir = dir.openDir(files.io, val.name, .{ .iterate = true }) catch |err| {
                 // print error message and continue
                 try term.writer.print("\x1b[31mzl: cannot open directory '{s}': {any}\x1b[0m\n", .{ val.name, err });
