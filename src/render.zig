@@ -298,6 +298,70 @@ pub fn listDetail(
     }
 }
 
+const TreeEntry = struct {
+    name: []const u8,
+    is_dir: bool,
+    is_symlink: bool,
+    is_symlink_to_dir: bool,
+};
+
+inline fn branchConnector(first: bool, root_display: RootDisplay, is_last: bool) []const u8 {
+    if (first and root_display == .none) return "";
+    return if (is_last) "└──" else "├──";
+}
+
+inline fn childPrefix(first: bool, root_display: RootDisplay, is_last: bool) []const u8 {
+    if (first and root_display == .none) return " ";
+    return if (is_last) "    " else "│   ";
+}
+
+/// Print the root line for a recursive tree (`.`, dir name, or nothing).
+inline fn printTreeRoot(
+    term: Terminal,
+    root_dir: []const u8,
+    root_display: RootDisplay,
+    config: cfg.Config,
+) !void {
+    switch (root_display) {
+        .dot => try term.writer.print(".\n", .{}),
+        .name => {
+            try term.setColor(getColor(true, false, false, root_dir, config));
+            try term.writer.print("{s}{s}\n", .{ getIcon(true, false, false, root_dir, config), root_dir });
+            try term.setColor(Terminal.Color.reset);
+        },
+        .none => {},
+    }
+}
+
+/// Print one tree row: indent prefix, branch connector, and entry name.
+fn printTreeEntry(
+    term: Terminal,
+    prefix: []const u8,
+    connector: []const u8,
+    entry: TreeEntry,
+    comptime mode_opt: ModeOptionsComptime,
+    config: cfg.Config,
+) !void {
+    if (!mode_opt.pure) {
+        try term.setColor(Terminal.Color.bright_blue);
+    }
+    try term.writer.print(comptime PrintMode.RecursivePrefix.toString(), .{ prefix, connector });
+    if (!mode_opt.pure) {
+        try term.setColor(Terminal.Color.reset);
+    }
+
+    if (!mode_opt.pure) {
+        try term.setColor(getColor(entry.is_dir, entry.is_symlink, entry.is_symlink_to_dir, entry.name, config));
+        try term.writer.print(comptime PrintMode.RecursiveWithFileMeta.toString(), .{
+            getIcon(entry.is_dir, entry.is_symlink, entry.is_symlink_to_dir, entry.name, config),
+            entry.name,
+        });
+        try term.setColor(Terminal.Color.reset);
+    } else {
+        try term.writer.print(comptime PrintMode.RecursiveWithFileMetaPure.toString(), .{entry.name});
+    }
+}
+
 /// List files recursively; returns whether any non-traversal entry matched.
 pub fn listRecursive(
     root_dir: []const u8,
@@ -311,15 +375,7 @@ pub fn listRecursive(
     config: cfg.Config,
 ) !bool {
     if (first) {
-        switch (root_display) {
-            .dot => try term.writer.print(".\n", .{}),
-            .name => {
-                try term.setColor(getColor(true, false, false, root_dir, config));
-                try term.writer.print("{s}{s}\n", .{ getIcon(true, false, false, root_dir, config), root_dir });
-                try term.setColor(Terminal.Color.reset);
-            },
-            .none => {},
-        }
+        try printTreeRoot(term, root_dir, root_display, config);
     }
 
     if (files.recursionLimitReached()) {
@@ -334,37 +390,14 @@ pub fn listRecursive(
     for (entries, 0..) |val, i| {
         if (!val.traversal_only) matched = true;
         const is_last = (i == total - 1);
-        const connector = if (first and root_display == .none) "" else if (is_last) "└──" else "├──";
+        const connector = branchConnector(first, root_display, is_last);
 
-        // print prefix and connector
-        if (!mode_opt.pure) {
-            // set color for prefix and connector
-            try term.setColor(Terminal.Color.bright_blue);
-        }
-        try term.writer.print(comptime PrintMode.RecursivePrefix.toString(), .{
-            prefix,
-            connector,
-        });
-        if (!mode_opt.pure) {
-            // reset color
-            try term.setColor(Terminal.Color.reset);
-        }
-
-        // print file/directory name
-        if (!mode_opt.pure) {
-            try term.setColor(getColor(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config));
-
-            try term.writer.print(comptime PrintMode.RecursiveWithFileMeta.toString(), .{
-                getIcon(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config),
-                val.name,
-            });
-        } else {
-            // pure mode, no color and no icon
-            try term.writer.print(comptime PrintMode.RecursiveWithFileMetaPure.toString(), .{val.name});
-        }
-        if (!mode_opt.pure) {
-            try term.setColor(Terminal.Color.reset);
-        }
+        try printTreeEntry(term, prefix, connector, .{
+            .name = val.name,
+            .is_dir = val.is_dir,
+            .is_symlink = val.is_symlink,
+            .is_symlink_to_dir = val.is_symlink_to_dir,
+        }, mode_opt, config);
 
         if (val.is_dir and can_descend) {
             const sub_dir = dir.openDir(files.io, val.name, .{ .iterate = true }) catch |err| {
@@ -385,10 +418,8 @@ pub fn listRecursive(
             );
             sub_files.setRecursionLevel(files.nextRecursionLevel());
 
-            // recursive itself
-            const child_connector = if (first and root_display == .none) " " else if (is_last) "    " else "│   ";
+            const child_connector = childPrefix(first, root_display, is_last);
 
-            // concat prefix and child connector for subdirectory
             var prefix_builder = try std.ArrayList(u8).initCapacity(files.allocator, prefix.len + child_connector.len);
             defer prefix_builder.deinit(files.allocator);
 
