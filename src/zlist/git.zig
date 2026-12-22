@@ -1,36 +1,6 @@
 const std = @import("std");
 const process = std.process;
 
-/// Checks if the given path is a Git repository by running `git rev-parse --is-inside-work-tree`.
-pub inline fn isGitRepo(allocator: std.mem.Allocator, io: std.Io, path: []const u8) bool {
-    const argv = [_][]const u8{
-        "git",
-        "-C",
-        path,
-        "rev-parse",
-        "--is-inside-work-tree",
-    };
-
-    const result = process.run(allocator, io, .{
-        .argv = &argv,
-        .cwd = .inherit,
-    }) catch return false;
-
-    // free the process resources (stdout and stderr)
-    defer allocator.free(result.stdout);
-    defer allocator.free(result.stderr);
-
-    return std.mem.startsWith(u8, result.stdout, "true");
-}
-
-test "isGitRepo" {
-    const testing = std.testing;
-
-    const ok = isGitRepo(testing.allocator, testing.io, ".");
-
-    try testing.expect(ok);
-}
-
 /// Represents the status of a file in a Git repository.
 pub const GitStatus = enum {
     none,
@@ -56,10 +26,8 @@ inline fn parseStatusCode(x: u8, y: u8) GitStatus {
     return .none;
 }
 
-pub inline fn getFileStatuses(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !std.StringHashMap(GitStatus) {
-    var m: std.StringHashMap(GitStatus) = .empty;
-    errdefer deinitFileStatuses(allocator, &m);
-
+/// Runs `git status` once and returns a basename-to-status map, or null outside a work tree.
+pub fn getFileStatuses(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !?std.StringHashMap(GitStatus) {
     const argv = [_][]const u8{
         "git",
         "-C",
@@ -71,10 +39,18 @@ pub inline fn getFileStatuses(allocator: std.mem.Allocator, io: std.Io, path: []
     const result = process.run(allocator, io, .{
         .argv = &argv,
         .cwd = .inherit,
-    }) catch return m;
-    // free the process resources (stdout and stderr)
+    }) catch return null;
     defer allocator.free(result.stdout);
     defer allocator.free(result.stderr);
+
+    // Non-zero exit means path is outside a git work tree or git failed.
+    switch (result.term) {
+        .exited => |code| if (code != 0) return null,
+        else => return null,
+    }
+
+    var m: std.StringHashMap(GitStatus) = .empty;
+    errdefer deinitFileStatuses(allocator, &m);
 
     var lines = std.mem.splitScalar(u8, result.stdout, '\n');
     while (lines.next()) |line| {
@@ -278,7 +254,7 @@ test "getFileStatuses" {
     const testing = std.testing;
 
     const allocator = testing.allocator;
-    var m = try getFileStatuses(allocator, testing.io, ".");
+    var m = (try getFileStatuses(allocator, testing.io, ".")) orelse return error.TestUnexpectedResult;
 
     // Just check that we can get the status of this file (which should be untracked or modified)
     const status = m.get("src/git.zig") orelse .none;
