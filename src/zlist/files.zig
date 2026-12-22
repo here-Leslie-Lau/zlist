@@ -140,11 +140,12 @@ pub const Files = struct {
             }
         }
 
-        // git integration is enabled, and current directory is a git repository
-        if (opt.show_git and git.isGitRepo(allocator, io, opt.path)) {
-            // load git status inventory
-            git_inventory = try git.getFileStatuses(allocator, io, opt.path);
-            loaded_git = true;
+        // Probe and load git status in a single call; null means not in a git work tree.
+        if (opt.show_git) {
+            if (try git.getFileStatuses(allocator, io, opt.path)) |inventory| {
+                git_inventory = inventory;
+                loaded_git = true;
+            }
         }
 
         try sort(allocator, files.items, opt.dir_grouping, opt.sort_type, opt.reverse);
@@ -279,8 +280,8 @@ pub const Files = struct {
 
         if (opt.show_git and paths.len > 0) {
             const git_path = std.fs.path.dirname(paths[0]) orelse ".";
-            if (git.isGitRepo(allocator, io, git_path)) {
-                git_inventory = try git.getFileStatuses(allocator, io, git_path);
+            if (try git.getFileStatuses(allocator, io, git_path)) |inventory| {
+                git_inventory = inventory;
                 loaded_git = true;
             }
         }
