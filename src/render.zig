@@ -207,6 +207,79 @@ pub fn listOneline(
     }
 }
 
+const DetailWidths = struct {
+    git_len: usize,
+    user_len: usize,
+    group_len: usize,
+    size_len: usize = 4,
+    // "09 Jul 18:21" and "09 Jul  2025" are always 12 bytes wide.
+    time_len: usize = 12,
+
+    fn init(view_opt: LongViewOptions) DetailWidths {
+        return .{
+            .git_len = if (view_opt.header) 3 else 1,
+            .user_len = if (view_opt.header) 4 else 0,
+            .group_len = if (view_opt.header) 5 else 0,
+        };
+    }
+
+    fn update(self: *DetailWidths, val: zlist.File, view_opt: LongViewOptions) !void {
+        var size_buf: [32]u8 = undefined;
+        if (view_opt.show_user) self.user_len = @max(self.user_len, val.username.len);
+        if (view_opt.show_group) self.group_len = @max(self.group_len, val.groupname.len);
+        if (view_opt.show_size) self.size_len = @max(self.size_len, (try val.humanSize(&size_buf)).len);
+    }
+};
+
+fn printDetailHeader(
+    term: Terminal,
+    view_opt: LongViewOptions,
+    show_git: bool,
+    widths: DetailWidths,
+) !void {
+    if (show_git) try term.writer.print("Git ", .{});
+    if (view_opt.show_permissions) try term.writer.print("Permissions ", .{});
+    if (view_opt.show_user) try term.writer.print("{s:<[1]} ", .{ "User", widths.user_len });
+    if (view_opt.show_group) try term.writer.print("{s:<[1]} ", .{ "Group", widths.group_len });
+    if (view_opt.show_size) try term.writer.print("{s:>[1]} ", .{ "Size", widths.size_len });
+    if (view_opt.show_time) try term.writer.print("{s:<[1]} ", .{ "Time", widths.time_len });
+    try term.writer.print("Name\n", .{});
+}
+
+/// Print the leading metadata columns (git, perms, owner, size, time) for one long-view row.
+fn printDetailColumns(
+    term: Terminal,
+    val: zlist.File,
+    git_status: ?zlist.GitStatus,
+    show_git: bool,
+    comptime mode_opt: ModeOptionsComptime,
+    view_opt: LongViewOptions,
+    widths: DetailWidths,
+    time_ctx: zlist.File.TimeContext,
+    config: cfg.Config,
+) !void {
+    var perm_buf: [10]u8 = undefined;
+    var size_buf: [32]u8 = undefined;
+    var time_buf: [32]u8 = undefined;
+
+    if (!mode_opt.pure) {
+        try term.setColor(getColor(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config));
+    }
+
+    if (show_git) {
+        const git_char = getGitStatusChar(git_status) orelse ' ';
+        const git_color = getGitStatusColor(git_status);
+        try term.setColor(git_color);
+        try term.writer.print("{c:>[1]} ", .{ git_char, widths.git_len });
+    }
+
+    if (view_opt.show_permissions) try term.writer.print("{s:<11} ", .{val.getPermissions(&perm_buf)});
+    if (view_opt.show_user) try term.writer.print("{s:<[1]} ", .{ val.username, widths.user_len });
+    if (view_opt.show_group) try term.writer.print("{s:<[1]} ", .{ val.groupname, widths.group_len });
+    if (view_opt.show_size) try term.writer.print("{s:>[1]} ", .{ try val.humanSize(&size_buf), widths.size_len });
+    if (view_opt.show_time) try term.writer.print("{s:>[1]} ", .{ try val.formatTimeWithContext(time_ctx, &time_buf), widths.time_len });
+}
+
 /// list files in detail mode
 pub fn listDetail(
     files: zlist.Files,
@@ -215,9 +288,6 @@ pub fn listDetail(
     view_opt: LongViewOptions,
     config: cfg.Config,
 ) !void {
-    var perm_buf: [10]u8 = undefined;
-    var size_buf: [32]u8 = undefined;
-    var time_buf: [32]u8 = undefined;
     var display_name_buf: [std.fs.max_path_bytes]u8 = undefined;
 
     const show_git = files.hasGitStatus() and !mode_opt.pure;
@@ -225,49 +295,20 @@ pub fn listDetail(
     // Grab wall clock and timezone offset once instead of per entry.
     const time_ctx: zlist.File.TimeContext = if (view_opt.show_time) .current() else undefined;
 
-    // calculate column widths
-    const git_len: usize = if (view_opt.header) 3 else 1;
-    var user_len: usize = if (view_opt.header) 4 else 0;
-    var group_len: usize = if (view_opt.header) 5 else 0;
-    var size_len: usize = 4;
-    // "09 Jul 18:21" and "09 Jul  2025" are always 12 bytes wide.
-    const time_len: usize = 12;
-
+    var widths = DetailWidths.init(view_opt);
     if (view_opt.show_user or view_opt.show_group or view_opt.show_size) {
         for (files.entries()) |val| {
-            if (view_opt.show_user) user_len = @max(user_len, val.username.len);
-            if (view_opt.show_group) group_len = @max(group_len, val.groupname.len);
-            if (view_opt.show_size) size_len = @max(size_len, (try val.humanSize(&size_buf)).len);
+            try widths.update(val, view_opt);
         }
     }
 
     if (view_opt.header) {
-        if (show_git) try term.writer.print("Git ", .{});
-        if (view_opt.show_permissions) try term.writer.print("Permissions ", .{});
-        if (view_opt.show_user) try term.writer.print("{s:<[1]} ", .{ "User", user_len });
-        if (view_opt.show_group) try term.writer.print("{s:<[1]} ", .{ "Group", group_len });
-        if (view_opt.show_size) try term.writer.print("{s:>[1]} ", .{ "Size", size_len });
-        if (view_opt.show_time) try term.writer.print("{s:<[1]} ", .{ "Time", time_len });
-        try term.writer.print("Name\n", .{});
+        try printDetailHeader(term, view_opt, show_git, widths);
     }
 
     for (files.entries()) |val| {
-        if (!mode_opt.pure) {
-            try term.setColor(getColor(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config));
-        }
-
-        if (show_git) {
-            const git_char = getGitStatusChar(files, val.name) orelse ' ';
-            const git_color = getGitStatusColor(files, val.name);
-            try term.setColor(git_color);
-            try term.writer.print("{c:>[1]} ", .{ git_char, git_len });
-        }
-
-        if (view_opt.show_permissions) try term.writer.print("{s:<11} ", .{val.getPermissions(&perm_buf)});
-        if (view_opt.show_user) try term.writer.print("{s:<[1]} ", .{ val.username, user_len });
-        if (view_opt.show_group) try term.writer.print("{s:<[1]} ", .{ val.groupname, group_len });
-        if (view_opt.show_size) try term.writer.print("{s:>[1]} ", .{ try val.humanSize(&size_buf), size_len });
-        if (view_opt.show_time) try term.writer.print("{s:>[1]} ", .{ try val.formatTimeWithContext(time_ctx, &time_buf), time_len });
+        const git_status = if (show_git) files.gitStatus(val.name) else null;
+        try printDetailColumns(term, val, git_status, show_git, mode_opt, view_opt, widths, time_ctx, config);
         if (view_opt.show_icon and !mode_opt.pure) try term.writer.print("{s}", .{getIcon(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config)});
         try term.writer.print("{s}", .{try val.formatLongDisplayName(&display_name_buf)});
 
@@ -671,9 +712,8 @@ inline fn getColor(is_dir: bool, is_symlink: bool, is_symlink_to_dir: bool, name
     return .bright_yellow;
 }
 
-inline fn getGitStatusChar(files: zlist.Files, name: []const u8) ?u8 {
-    const status = files.gitStatus(name) orelse return null;
-    return switch (status) {
+inline fn getGitStatusChar(status: ?zlist.GitStatus) ?u8 {
+    return switch (status orelse return null) {
         .modified => 'M',
         .added => 'A',
         .deleted => 'D',
@@ -684,9 +724,8 @@ inline fn getGitStatusChar(files: zlist.Files, name: []const u8) ?u8 {
     };
 }
 
-inline fn getGitStatusColor(files: zlist.Files, name: []const u8) Terminal.Color {
-    const status = files.gitStatus(name) orelse return Terminal.Color.reset;
-    return switch (status) {
+inline fn getGitStatusColor(status: ?zlist.GitStatus) Terminal.Color {
+    return switch (status orelse return Terminal.Color.reset) {
         .modified => Terminal.Color.bright_yellow,
         .added => Terminal.Color.bright_green,
         .deleted => Terminal.Color.bright_red,
