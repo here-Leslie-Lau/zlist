@@ -611,6 +611,266 @@ fn printFilteredNodes(
     }
 }
 
+const DetailTreeNode = struct {
+    file: zlist.File,
+    git_status: ?zlist.GitStatus = null,
+    children: []DetailTreeNode = &.{},
+};
+
+/// List files recursively in eza-style long view (metadata columns + tree).
+/// Returns whether any non-traversal entry matched.
+pub fn listRecursiveDetail(
+    root_dir: []const u8,
+    files: *zlist.Files,
+    term: Terminal,
+    dir: std.Io.Dir,
+    comptime mode_opt: ModeOptionsComptime,
+    view_opt: LongViewOptions,
+    root_display: RootDisplay,
+    config: cfg.Config,
+) !bool {
+    var tree_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
+    defer tree_arena.deinit();
+    const tree_alloc = tree_arena.allocator();
+
+    const show_git = files.hasGitStatus() and !mode_opt.pure;
+    var widths = DetailWidths.init(view_opt);
+
+    // Buffer the tree first so column widths align globally and empty filtered dirs get pruned.
+    const nodes = try buildDetailTree(tree_alloc, files, files, dir, show_git, view_opt, &widths);
+    if (nodes.len == 0) return false;
+
+    const root_file: ?zlist.File = if (root_display != .none)
+        try loadRootDetail(tree_alloc, files.io, dir, root_dir, root_display, view_opt)
+    else
+        null;
+    if (root_file) |rf| {
+        if (view_opt.show_user or view_opt.show_group or view_opt.show_size) {
+            try widths.update(rf, view_opt);
+        }
+    }
+
+    const time_ctx: zlist.File.TimeContext = if (view_opt.show_time) .current() else undefined;
+
+    if (view_opt.header) {
+        try printDetailHeader(term, view_opt, show_git, widths);
+    }
+
+    if (root_file) |rf| {
+        try printDetailTreeRow(term, rf, null, "", "", show_git, mode_opt, view_opt, widths, time_ctx, config);
+    }
+
+    var prefix_buf: std.ArrayList(u8) = .empty;
+    defer prefix_buf.deinit(tree_alloc);
+    try printDetailNodes(
+        tree_alloc,
+        term,
+        nodes,
+        &prefix_buf,
+        true,
+        show_git,
+        mode_opt,
+        view_opt,
+        root_display,
+        widths,
+        time_ctx,
+        config,
+    );
+    return true;
+}
+
+/// Stat the root directory itself so it renders as the top row of a long tree.
+fn loadRootDetail(
+    alloc: std.mem.Allocator,
+    io: std.Io,
+    dir: std.Io.Dir,
+    root_dir: []const u8,
+    root_display: RootDisplay,
+    view_opt: LongViewOptions,
+) !zlist.File {
+    const root_entry: std.Io.Dir.Entry = .{ .name = ".", .kind = .directory, .inode = 0 };
+    var user_cache: std.AutoHashMap(std.c.uid_t, []const u8) = .empty;
+    var group_cache: std.AutoHashMap(std.c.gid_t, []const u8) = .empty;
+
+    var root_file = (try zlist.File.init(
+        alloc,
+        io,
+        &root_entry,
+        &dir,
+        .{
+            .load_stat = true,
+            .load_owner = view_opt.show_user or view_opt.show_group,
+            .show_hidden = true,
+        },
+        &user_cache,
+        &group_cache,
+    )).?;
+    if (root_display == .name) root_file.name = root_dir;
+    return root_file;
+}
+
+/// Copy strings owned by a temporary subdir arena into the tree arena.
+fn dupeFile(alloc: std.mem.Allocator, val: zlist.File) !zlist.File {
+    var copy = val;
+    copy.name = try alloc.dupe(u8, val.name);
+    if (val.symlink_target) |target| copy.symlink_target = try alloc.dupe(u8, target);
+    if (val.username.len > 0) copy.username = try alloc.dupe(u8, val.username);
+    if (val.groupname.len > 0) copy.groupname = try alloc.dupe(u8, val.groupname);
+    return copy;
+}
+
+/// Collect surviving entries for a long tree and track the widest column values.
+fn buildDetailTree(
+    tree_alloc: std.mem.Allocator,
+    root_files: *const zlist.Files,
+    files: *zlist.Files,
+    dir: std.Io.Dir,
+    show_git: bool,
+    view_opt: LongViewOptions,
+    widths: *DetailWidths,
+) ![]DetailTreeNode {
+    if (files.recursionLimitReached()) return &.{};
+
+    const can_descend = files.canRecurseIntoChildren();
+    const track_widths = view_opt.show_user or view_opt.show_group or view_opt.show_size;
+    // Reuse the root git map instead of spawning `git status` per subdir.
+    var child_opt = files.options();
+    child_opt.show_git = false;
+
+    var kept: std.ArrayList(DetailTreeNode) = .empty;
+
+    // Reuse one arena across sibling subdirs; surviving fields get copied to tree_alloc.
+    var sub_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
+    defer sub_arena.deinit();
+
+    for (files.entries()) |val| {
+        var children: []DetailTreeNode = &.{};
+
+        if (val.is_dir and can_descend) {
+            if (dir.openDir(files.io, val.name, .{ .iterate = true })) |sub_dir| {
+                defer sub_dir.close(files.io);
+                defer _ = sub_arena.reset(.retain_capacity);
+
+                if (zlist.Files.init(sub_arena.allocator(), files.io, sub_dir, child_opt)) |loaded| {
+                    var sub_files = loaded;
+                    sub_files.setRecursionLevel(files.nextRecursionLevel());
+
+                    children = try buildDetailTree(tree_alloc, root_files, &sub_files, sub_dir, show_git, view_opt, widths);
+                    files.addReportTotals(sub_files);
+                } else |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => std.debug.print("zl: cannot read directory '{s}': {s}\n", .{ val.name, @errorName(err) }),
+                }
+            } else |err| {
+                std.debug.print("zl: cannot open directory '{s}': {s}\n", .{ val.name, @errorName(err) });
+            }
+        }
+
+        if (val.traversal_only and children.len == 0) continue;
+        if (track_widths) try widths.update(val, view_opt);
+
+        try kept.append(tree_alloc, .{
+            .file = try dupeFile(tree_alloc, val),
+            .git_status = if (show_git) root_files.gitStatus(val.name) else null,
+            .children = children,
+        });
+    }
+
+    return kept.items;
+}
+
+fn printDetailNodes(
+    alloc: std.mem.Allocator,
+    term: Terminal,
+    nodes: []const DetailTreeNode,
+    prefix_buf: *std.ArrayList(u8),
+    first: bool,
+    show_git: bool,
+    comptime mode_opt: ModeOptionsComptime,
+    view_opt: LongViewOptions,
+    root_display: RootDisplay,
+    widths: DetailWidths,
+    time_ctx: zlist.File.TimeContext,
+    config: cfg.Config,
+) !void {
+    for (nodes, 0..) |node, i| {
+        const is_last = (i == nodes.len - 1);
+        const connector = branchConnector(first, root_display, is_last);
+        try printDetailTreeRow(
+            term,
+            node.file,
+            node.git_status,
+            prefix_buf.items,
+            connector,
+            show_git,
+            mode_opt,
+            view_opt,
+            widths,
+            time_ctx,
+            config,
+        );
+
+        if (node.children.len > 0) {
+            // Extend indent for children, then restore it on return.
+            const saved_len = prefix_buf.items.len;
+            defer prefix_buf.items.len = saved_len;
+
+            try prefix_buf.appendSlice(alloc, childPrefix(first, root_display, is_last));
+            try printDetailNodes(
+                alloc,
+                term,
+                node.children,
+                prefix_buf,
+                false,
+                show_git,
+                mode_opt,
+                view_opt,
+                root_display,
+                widths,
+                time_ctx,
+                config,
+            );
+        }
+    }
+}
+
+/// Print one long tree row: metadata columns, branch connector, icon, and name.
+fn printDetailTreeRow(
+    term: Terminal,
+    val: zlist.File,
+    git_status: ?zlist.GitStatus,
+    prefix: []const u8,
+    connector: []const u8,
+    show_git: bool,
+    comptime mode_opt: ModeOptionsComptime,
+    view_opt: LongViewOptions,
+    widths: DetailWidths,
+    time_ctx: zlist.File.TimeContext,
+    config: cfg.Config,
+) !void {
+    var display_name_buf: [std.fs.max_path_bytes]u8 = undefined;
+
+    try printDetailColumns(term, val, git_status, show_git, mode_opt, view_opt, widths, time_ctx, config);
+
+    if (prefix.len > 0 or connector.len > 0) {
+        if (!mode_opt.pure) try term.setColor(Terminal.Color.bright_blue);
+        try term.writer.writeAll(prefix);
+        try term.writer.writeAll(connector);
+        if (!mode_opt.pure) {
+            try term.setColor(getColor(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config));
+        }
+        try term.writer.writeByte(' ');
+    }
+
+    if (view_opt.show_icon and !mode_opt.pure) {
+        try term.writer.writeAll(getIcon(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config));
+    }
+    try term.writer.writeAll(try val.formatLongDisplayName(&display_name_buf));
+
+    if (!mode_opt.pure) try term.setColor(Terminal.Color.reset);
+    try term.writer.writeByte('\n');
+}
+
 /// print report after listing.
 /// it will not flush the writer, plz flush it by yourself after calling this function.
 pub inline fn printReport(files: zlist.Files, writer: anytype) !void {
