@@ -199,29 +199,34 @@ For options, ownership rules, and more examples, see [Using zlist as a module](d
 <a id="benchmark"></a>
 ## Benchmark
 
-`hyperfine` on macOS (Apple M4). Build: `zig build -Doptimize=ReleaseFast`.
+`hyperfine 2.0.0` on macOS (Apple M4). Build: `zig build -Doptimize=ReleaseFast`, up against `eza v0.23.5` and `lsd 1.2.0`.
 
-Trying to keep the comparison fair — colored grid-style listing on all three:
+Colors and icons are forced on across all three tools, and `eza` gets `-g` in long views so everyone renders the same columns (perms, user, group, size, mtime, icon, name). `zl -R` prints a tree, so it's matched against `eza -T` and `lsd --tree`.
 
-```bash
-zl <dir>
-eza --icons always --color always --grid <dir>
-lsd --color always <dir>
-```
+### Mode overview
 
-Each `<dir>` was a throwaway folder with `n` small text files (`file_0.txt` …).
+| Mode | Workload | `zl` | `eza` | `lsd` |
+| :--- | :--- | :--- | :--- | :--- |
+| Grid | 5,000 flat files | `4.0 ms` | `27.3 ms` (6.8×) | `147.5 ms` (36.7×) |
+| Long (`-l`) | 5,000 flat files | `16.9 ms` | `89.9 ms` (5.3×) | `169.1 ms` (10.0×) |
+| Tree (`-R`) | 10,000 nested files | `19.9 ms` | `133.0 ms` (6.7×) | `368.3 ms` (18.5×) |
+| Tree + Long (`-l -R`) | 10,000 nested files | `49.8 ms` | `288.2 ms` (5.8×) | `390.2 ms` (7.8×) |
+| Dir sizes (`-l --du`) | 10,000 nested files | `44.2 ms` | `55.1 ms` (1.2×) | `51.3 ms` (1.2×) |
+| Long + Git (`-l -g`) | 5,000-file git repo | `18.1 ms` | `42.8 ms` (2.4×) | `36.3 ms` (2.0×) |
+
+### Grid scaling
+
+Throwaway flat folders with `n` small text files (`file_0.txt` …):
 
 | Tool | n=50 | n=500 | n=5000 | n=50000 |
 | :--- | :--- | :--- | :--- | :--- |
-| `zl` | `0.8 ms ± 0.4 ms` [U 0.6 / S 0.4] | `1.5 ms ± 0.1 ms` [U 0.7 / S 0.5] | `3.5 ms ± 0.1 ms` [U 1.6 / S 1.7] | `32.5 ms ± 0.6 ms` [U 15.5 / S 16.4] |
-| `eza` | `3.1 ms ± 0.3 ms` [U 2.2 / S 0.8] | `4.7 ms ± 0.1 ms` [U 2.9 / S 1.4] | `19.0 ms ± 0.6 ms` [U 10.6 / S 7.7] | `179 ms ± 3.6 ms` [U 107 / S 70.7] |
-| `lsd` | `3.0 ms ± 0.1 ms` [U 1.4 / S 1.4] | `13.0 ms ± 0.6 ms` [U 2.7 / S 9.9] | `114 ms ± 1.3 ms` [U 13.6 / S 100] | `1.289 s ± 0.015 s` [U 0.12 / S 1.16] |
+| `zl` | `1.2 ms ± 0.0 ms` | `1.5 ms ± 0.0 ms` | `4.0 ms ± 0.1 ms` | `31.9 ms ± 0.3 ms` |
+| `eza` | `4.9 ms ± 0.1 ms` | `6.7 ms ± 0.2 ms` | `27.3 ms ± 0.6 ms` | `243.5 ms ± 1.1 ms` |
+| `lsd` | `4.1 ms ± 0.1 ms` | `16.5 ms ± 0.5 ms` | `147.5 ms ± 1.7 ms` | `1.653 s ± 0.002 s` |
 
-`zl` wins every column here. Gap vs `lsd` blows up on big dirs; vs `eza` it's a steadier ~5.5×. At 50k, `zl` user time is ~16ms and system time ~16ms.
+`zl` takes every row here. On grid, `-l`, and tree views it stays ~5–8× ahead of `eza` and blows past `lsd` once folders get big. `--du` tightens up to ~1.2× since almost all of that time is kernel syscall overhead (walking and `stat`-ing 10k files), and on `-l -g` it's roughly 2× faster on a 5k-file repo (basically a tie with `lsd` on small 500-file repos).
 
-Older README numbers had `eza` stuck near ~3ms even at 50k — that was a bad run on my side (wrong flags / sloppy setup). Ignore those; this table replaces them.
-
-Numbers move with cache, load, and FS. YMMV.
+For the full multi-scale tables, peak RSS memory numbers, and exact commands, see [docs/benchmark.md](docs/benchmark.md). Numbers shift with OS cache, CPU load, and filesystem — YMMV.
 
 <a id="roadmap"></a>
 ## Roadmap
