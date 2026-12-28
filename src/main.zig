@@ -378,15 +378,17 @@ fn printFiles(
             true => try render.listDetail(files.*, term, .{ .pure = true }, cli.long_view_opt, config),
             false => try render.listDetail(files.*, term, .{ .pure = false }, cli.long_view_opt, config),
         },
-        .recursive => if (dir) |opened_dir| {
-            var root_dir: []const u8 = undefined;
-            if (cli.root_display == .name) {
-                var buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
-                const len = try std.Io.Dir.cwd().realPathFile(io, opt.path, &buf);
-                root_dir = std.fs.path.basename(buf[0..len]);
-            }
+        .recursive, .recursive_detail => |mode| if (dir) |opened_dir| {
+            var root_dir_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
+            const root_dir: []const u8 = if (cli.root_display == .name) blk: {
+                const len = try std.Io.Dir.cwd().realPathFile(io, opt.path, &root_dir_buf);
+                break :blk std.fs.path.basename(root_dir_buf[0..len]);
+            } else "";
 
-            matched = switch (cli.pure) {
+            matched = if (mode == .recursive_detail) switch (cli.pure) {
+                true => try render.listRecursiveDetail(root_dir, files, term, opened_dir, .{ .pure = true }, cli.long_view_opt, cli.root_display, config),
+                false => try render.listRecursiveDetail(root_dir, files, term, opened_dir, .{ .pure = false }, cli.long_view_opt, cli.root_display, config),
+            } else switch (cli.pure) {
                 true => try render.listRecursive(root_dir, files, term, "", true, opened_dir, .{ .pure = true }, cli.root_display, config),
                 false => try render.listRecursive(root_dir, files, term, "", true, opened_dir, .{ .pure = false }, cli.root_display, config),
             };
@@ -395,6 +397,9 @@ fn printFiles(
                 try printNoFiles(io, stdout_file);
                 return false;
             }
+        } else if (mode == .recursive_detail) switch (cli.pure) {
+            true => try render.listDetail(files.*, term, .{ .pure = true }, cli.long_view_opt, config),
+            false => try render.listDetail(files.*, term, .{ .pure = false }, cli.long_view_opt, config),
         } else switch (cli.pure) {
             true => try render.list(files.*, term, stdout_file.handle, .{ .pure = true }, config),
             false => try render.list(files.*, term, stdout_file.handle, .{ .pure = false }, config),
