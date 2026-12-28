@@ -9,6 +9,7 @@ pub const OutputMode = enum {
     oneline,
     detail,
     recursive,
+    recursive_detail,
     jsonl,
 };
 
@@ -108,9 +109,9 @@ pub inline fn parseCliConfig(allocator: std.mem.Allocator, res: anytype, legacy_
         opt.show_git = res.args.git != 0;
         break :blk .jsonl;
     } else if (is_recursive) blk: {
-        opt.show_detail = false;
-        opt.show_git = false;
-        break :blk .recursive;
+        opt.show_detail = is_long;
+        opt.show_git = is_long and res.args.git != 0;
+        break :blk if (is_long) .recursive_detail else .recursive;
     } else if (is_long) blk: {
         opt.show_detail = true;
         opt.show_git = res.args.git != 0;
