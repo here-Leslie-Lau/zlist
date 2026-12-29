@@ -1,6 +1,6 @@
 .{
     .name = .zlist,
-    .version = "0.1.25",
+    .version = "0.1.28",
     .minimum_zig_version = "0.18.0-dev.1813+f034c7617",
     .dependencies = .{
         .clap = .{
