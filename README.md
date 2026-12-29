@@ -207,12 +207,12 @@ Colors and icons are forced on across all three tools, and `eza` gets `-g` in lo
 
 | Mode | Workload | `zl` | `eza` | `lsd` |
 | :--- | :--- | :--- | :--- | :--- |
-| Grid | 5,000 flat files | `4.0 ms` | `27.4 ms` (6.8×) | `148.6 ms` (36.9×) |
-| Long (`-l`) | 5,000 flat files | `17.1 ms` | `89.3 ms` (5.2×) | `170.0 ms` (10.0×) |
-| Tree (`-R`) | 10,000 nested files | `21.6 ms` | `134.7 ms` (6.2×) | `388.1 ms` (18.0×) |
-| Tree + Long (`-l -R`) | 10,000 nested files | `49.4 ms` | `295.5 ms` (6.0×) | `425.3 ms` (8.6×) |
-| Dir sizes (`-l --du`) | 10,000 nested files | `46.0 ms` | `57.9 ms` (1.3×) | `54.1 ms` (1.2×) |
-| Long + Git (`-l -g`) | 5,000-file git repo | `18.1 ms` | `40.1 ms` (2.2×) | `33.7 ms` (1.9×) |
+| Grid | 5,000 flat files | `4.1 ms` | `27.1 ms` (6.6×) | `148.3 ms` (36.3×) |
+| Long (`-l`) | 5,000 flat files | `16.0 ms` | `89.2 ms` (5.6×) | `169.9 ms` (10.6×) |
+| Tree (`-R`) | 10,000 nested files | `19.8 ms` | `133.7 ms` (6.7×) | `373.1 ms` (18.8×) |
+| Tree + Long (`-l -R`) | 10,000 nested files | `51.1 ms` | `282.8 ms` (5.5×) | `420.1 ms` (8.2×) |
+| Dir sizes (`-l --du`) | 10,000 nested files | `48.0 ms` | `59.9 ms` (1.2×) | `55.9 ms` (1.2×) |
+| Long + Git (`-l -g`) | 5,000-file git repo | `18.9 ms` | `44.8 ms` (2.4×) | `36.4 ms` (1.9×) |
 
 ### Grid scaling
 
@@ -220,11 +220,11 @@ Throwaway flat folders with `n` small text files (`file_0.txt` …):
 
 | Tool | n=50 | n=500 | n=5000 | n=50000 |
 | :--- | :--- | :--- | :--- | :--- |
-| `zl` | `1.4 ms ± 0.2 ms` | `1.6 ms ± 0.1 ms` | `4.0 ms ± 0.1 ms` | `32.2 ms ± 0.5 ms` |
-| `eza` | `5.1 ms ± 0.2 ms` | `6.7 ms ± 0.2 ms` | `27.4 ms ± 0.7 ms` | `245.3 ms ± 1.9 ms` |
-| `lsd` | `4.1 ms ± 0.2 ms` | `16.5 ms ± 0.5 ms` | `148.6 ms ± 1.8 ms` | `1.655 s ± 0.007 s` |
+| `zl` | `1.4 ms ± 0.2 ms` | `1.5 ms ± 0.0 ms` | `4.1 ms ± 0.7 ms` | `30.5 ms ± 0.5 ms` |
+| `eza` | `4.8 ms ± 0.1 ms` | `6.5 ms ± 0.2 ms` | `27.1 ms ± 0.3 ms` | `244.6 ms ± 3.0 ms` |
+| `lsd` | `4.0 ms ± 0.3 ms` | `16.5 ms ± 0.8 ms` | `148.3 ms ± 1.2 ms` | `1.685 s ± 0.014 s` |
 
-`zl` takes every row here. On grid, `-l`, and tree views it stays ~5–7.6× ahead of `eza` and blows past `lsd` once folders get big. `--du` tightens up to ~1.2–1.3× since almost all of that time is kernel syscall overhead (walking and `stat`-ing 10k files), and on `-l -g` it's roughly 2× faster on a 5k-file repo (basically a tie with `lsd` on small 500-file repos).
+`zl` takes every row here. On grid, `-l`, and tree views it stays ~5.5–8× ahead of `eza` and blows past `lsd` once folders get big. `--du` tightens up to ~1.2× since almost all of that time is kernel syscall overhead (walking and `stat`-ing 10k files), and on `-l -g` it's roughly 2× faster on a 5k-file repo (basically a tie with `lsd` on small 500-file repos).
 
 For the full multi-scale tables, peak RSS memory numbers, and exact commands, see [docs/benchmark.md](docs/benchmark.md). Numbers shift with OS cache, CPU load, and filesystem — YMMV.
 
