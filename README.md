@@ -6,25 +6,29 @@
 [![Zig Version](https://img.shields.io/badge/zig-0.18.0_dev-orange?style=flat-square)](https://ziglang.org/)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
-**Note**: This is my **first CLI tool in Zig**!
-
-I built this to learn Zig, get comfortable with manual memory management, and explore the standard library. It might not be the fastest or smallest `ls` clone (yet), but it's usable today and still getting better.
+I started this project to learn Zig and get familiar with manual memory management.
 
 ## Table of Contents
 
-- [Features](#features)
 - [Preview](#preview)
+- [Features](#features)
 - [Installation](#installation)
 - [Usage](#usage)
 - [Use as a Zig Module](#module)
 - [Benchmark](#benchmark)
-- [Roadmap](#roadmap)
 - [Contributing](#contributing)
+
+<a id="preview"></a>
+## Preview
+
+![Preview1](pics/screenshot.png)
+![Preview2](pics/screenshot2.png)
+![Preview3](pics/screenshot3.png)
+
+*(You'll need a [Nerd Font](https://www.nerdfonts.com/) in your terminal for icons to render properly.)*
 
 <a id="features"></a>
 ## Features
-
-Already pretty capable for a learning project:
 
 *   **Dynamic grid layout** sized to your terminal width, plus `-1` one-per-line mode.
 *   **Colors and Nerd Font icons** for common file types and languages.
@@ -38,15 +42,6 @@ Already pretty capable for a learning project:
 *   **Script-friendly exit status (`--exit-status`)** returning `1` when nothing matches (works in all modes) and `2` on errors.
 *   **Git integration** for file status in long view (`-g`) and skipping gitignored entries (`-I`).
 *   **Custom icons and colors** via a `.zon` config file (`-C`).
-
-<a id="preview"></a>
-## Preview
-
-![Preview1](pics/screenshot.png)
-![Preview2](pics/screenshot2.png)
-![Preview3](pics/screenshot3.png)
-
-*(You'll need a [Nerd Font](https://www.nerdfonts.com/) in your terminal for icons to render properly.)*
 
 <a id="installation"></a>
 ## Installation
@@ -74,7 +69,7 @@ paru -S zlist-bin
 
 Grab the latest binary for your platform from the [Releases](https://github.com/here-Leslie-Lau/zlist/releases) page.
 
-> **Note**: Windows isn't supported yet due to filesystem API differences.
+> **Note**: Windows is not supported. Use WSL instead.
 
 ### From Source
 
@@ -82,7 +77,7 @@ Requires `zig` (master / 0.18.0-dev).
 
 ```bash
 # 1. Clone the repo
-git clone git@github.com:here-Leslie-Lau/zlist.git
+git clone https://github.com/here-Leslie-Lau/zlist.git
 cd zlist
 
 # 2. Build in release mode (ReleaseFast, ReleaseSafe, or ReleaseSmall)
@@ -224,44 +219,11 @@ Throwaway flat folders with `n` small text files (`file_0.txt` …):
 | `eza` | `4.8 ms ± 0.1 ms` | `6.5 ms ± 0.2 ms` | `27.1 ms ± 0.3 ms` | `244.6 ms ± 3.0 ms` |
 | `lsd` | `4.0 ms ± 0.3 ms` | `16.5 ms ± 0.8 ms` | `148.3 ms ± 1.2 ms` | `1.685 s ± 0.014 s` |
 
-`zl` takes every row here. On grid, `-l`, and tree views it stays ~5.5–8× ahead of `eza` and blows past `lsd` once folders get big. `--du` tightens up to ~1.2× since almost all of that time is kernel syscall overhead (walking and `stat`-ing 10k files), and on `-l -g` it's roughly 2× faster on a 5k-file repo (basically a tie with `lsd` on small 500-file repos).
+Not bad for a learning project.
 
-For the full multi-scale tables, peak RSS memory numbers, and exact commands, see [docs/benchmark.md](docs/benchmark.md). Numbers shift with OS cache, CPU load, and filesystem — YMMV.
-
-<a id="roadmap"></a>
-## Roadmap
-
-*   [x] Basic file listing & recursion
-*   [x] Color output & Nerd Font icons
-*   [x] Detailed file stats
-*   [x] Sorting by name (default), length, and modification time
-*   [x] Recursive directory traversal (`-R`)
-*   [x] Depth control for recursion (`-L`)
-*   [x] Clean output mode (`-p`)
-*   [x] Filter by files or directories (`-d`, `-D`)
-*   [x] Extension filter (`-e`, `--ext`)
-*   [x] Name match filter (`-m`, `--match`)
-*   [x] Smart dynamic grid layout
-*   [x] Summary report (`--report`)
-*   [x] Git status integration (`-g`)
-*   [x] Gitignore filtering (`-I`, `--git-ignore`)
-*   [x] Recursive directory size (`--du`)
-*   [x] Lib API for embedding in other Zig projects
-*   [x] Custom color/icon configurations (`-C`)
-*   [x] JSONL output (`--jsonl`)
-*   [ ] Multi-threading for faster `stat` calls
+For more details, see [docs/benchmark.md](docs/benchmark.md). Numbers shift with OS cache, CPU load, and filesystem — YMMV.
 
 <a id="contributing"></a>
 ## Contributing
 
-Got an idea? Found a bug? Open an issue or send a PR. This is a side project, and contributions are always welcome.
-
-1.  Fork it
-2.  Create a feature branch (`git checkout -b feature/cool-thing`)
-3.  Commit your changes
-4.  Push to the branch
-5.  Open a Pull Request
-
----
-
-*Built with Zig.*
+Issues and PRs are welcome. For larger changes, please open an issue first so we can discuss the implementation.
