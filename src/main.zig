@@ -214,7 +214,7 @@ pub fn main(init: std.process.Init.Minimal) !u8 {
     if (file_paths.items.len > 0) {
         var opt = cli.opt;
         opt.path = file_paths.items[0];
-        var files = try zlist.Files.initFromPaths(allocator, io, file_paths.items, opt);
+        var files = try zlist.Files.initFromPaths(c_allocator, io, file_paths.items, opt);
         defer files.deinit();
         if (try printFiles(io, stdout_file, &cli, opt, config, &files, null)) {
             matched = true;
@@ -246,7 +246,7 @@ pub fn main(init: std.process.Init.Minimal) !u8 {
         };
         defer dir.close(io);
 
-        if (try runForDirectory(allocator, io, stdout_file, &cli, opt, config, dir)) {
+        if (try runForDirectory(c_allocator, io, stdout_file, &cli, opt, config, dir)) {
             matched = true;
         }
         listed_anything = true;
@@ -282,7 +282,7 @@ fn runJsonl(
     if (file_paths.len > 0) {
         var opt = cli.opt;
         opt.path = file_paths[0];
-        var files = try zlist.Files.initFromPaths(allocator, io, file_paths, opt);
+        var files = try zlist.Files.initFromPaths(backing_allocator, io, file_paths, opt);
         defer files.deinit();
 
         try jsonl.writeExplicitFiles(writer, files, detail, &report);
@@ -308,7 +308,7 @@ fn runJsonl(
         };
         defer dir.close(io);
 
-        var files = try zlist.Files.init(allocator, io, dir, opt);
+        var files = try zlist.Files.init(backing_allocator, io, dir, opt);
         defer files.deinit();
 
         if (opt.recursive) {
