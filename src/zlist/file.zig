@@ -196,7 +196,8 @@ pub const File = struct {
         };
 
         if (opt.load_stat) {
-            file.stat_t = file.getStat(dir);
+            const stat_res = file.getStatWithOwner(dir);
+            file.stat_t = if (stat_res) |r| r.stat else null;
 
             if (isOutsideChangedWithin(file.stat_t, opt)) {
                 if (is_dir and opt.keep_dirs_for_changed_within) {
@@ -222,8 +223,13 @@ pub const File = struct {
             }
 
             if (opt.load_owner and builtin.os.tag != .windows) {
-                file.username = file.getName(.User, allocator, username_inventory, groupname_inventory) orelse "UNKNOWN";
-                file.groupname = file.getName(.Group, allocator, username_inventory, groupname_inventory) orelse "UNKNOWN";
+                if (stat_res) |r| {
+                    file.username = lookupUserName(r.uid, allocator, username_inventory) orelse "UNKNOWN";
+                    file.groupname = lookupGroupName(r.gid, allocator, groupname_inventory) orelse "UNKNOWN";
+                } else {
+                    file.username = "UNKNOWN";
+                    file.groupname = "UNKNOWN";
+                }
             }
         }
 
@@ -377,6 +383,11 @@ pub const File = struct {
     }
 
     pub inline fn getStat(self: Self, dir: *const std.Io.Dir) ?Stat {
+        const res = self.getStatWithOwner(dir) orelse return null;
+        return res.stat;
+    }
+
+    inline fn getStatWithOwner(self: Self, dir: *const std.Io.Dir) ?StatWithOwner {
         switch (builtin.os.tag) {
             .windows => {
                 // does not support
@@ -415,13 +426,13 @@ pub const File = struct {
                 const permissions: std.Io.File.Permissions = @fromBackingInt(@intCast(m & 0o7777));
 
                 return .{
-                    .size = statx.size,
-                    .kind = kind,
-                    .permissions = permissions,
-                    .mtime_sec = @intCast(statx.mtime.sec),
-                    .mtime_nsec = @intCast(statx.mtime.nsec),
-
-                    // TODO leslie: cache these values in File struct to avoid extra syscalls
+                    .stat = .{
+                        .size = statx.size,
+                        .kind = kind,
+                        .permissions = permissions,
+                        .mtime_sec = @intCast(statx.mtime.sec),
+                        .mtime_nsec = @intCast(statx.mtime.nsec),
+                    },
                     .uid = statx.uid,
                     .gid = statx.gid,
                 };
@@ -455,13 +466,13 @@ pub const File = struct {
                 const permissions: std.Io.File.Permissions = @fromBackingInt(@intCast(m & 0o7777));
 
                 return .{
-                    .size = @intCast(buf.size),
-                    .kind = kind,
-                    .permissions = permissions,
-                    .mtime_sec = @intCast(buf.mtimespec.sec),
-                    .mtime_nsec = @intCast(buf.mtimespec.nsec),
-
-                    // TODO leslie: cache these values in File struct to avoid extra syscalls
+                    .stat = .{
+                        .size = @intCast(buf.size),
+                        .kind = kind,
+                        .permissions = permissions,
+                        .mtime_sec = @intCast(buf.mtimespec.sec),
+                        .mtime_nsec = @intCast(buf.mtimespec.nsec),
+                    },
                     .uid = buf.uid,
                     .gid = buf.gid,
                 };
@@ -515,64 +526,44 @@ pub const File = struct {
         return std.fmt.bufPrint(buf, "{s}", .{self.name});
     }
 
-    pub const NameByID = enum {
-        User,
-        Group,
-    };
-
-    /// get user name (enum User or Group)
-    pub inline fn getName(
-        self: Self,
-        name: NameByID,
+    inline fn lookupUserName(
+        uid: std.c.uid_t,
         allocator: std.mem.Allocator,
-        ui: *std.AutoHashMap(std.c.uid_t, []const u8),
-        gi: *std.AutoHashMap(std.c.gid_t, []const u8),
+        cache: *std.AutoHashMap(std.c.uid_t, []const u8),
     ) ?[]const u8 {
-        if (self.stat_t == null) {
+        if (cache.get(uid)) |str| return str;
+
+        const name_opt: ?[]const u8 = if (std.c.getpwuid(uid)) |pw| std.mem.span(pw.name) else null;
+        const owned = (if (name_opt) |n|
+            allocator.dupe(u8, n)
+        else
+            std.fmt.allocPrint(allocator, "{d}", .{uid})) catch return null;
+
+        cache.put(allocator, uid, owned) catch {
+            allocator.free(owned);
             return null;
-        }
+        };
+        return owned;
+    }
 
-        switch (name) {
-            .User => {
-                const uid = self.stat_t.?.uid;
-                // first check the cache to avoid extra syscalls
-                if (ui.get(uid)) |str| {
-                    return str;
-                }
+    inline fn lookupGroupName(
+        gid: std.c.gid_t,
+        allocator: std.mem.Allocator,
+        cache: *std.AutoHashMap(std.c.gid_t, []const u8),
+    ) ?[]const u8 {
+        if (cache.get(gid)) |str| return str;
 
-                const name_opt: ?[]const u8 = if (std.c.getpwuid(uid)) |pw| std.mem.span(pw.name) else null;
-                const owned_str = (if (name_opt) |n|
-                    allocator.dupe(u8, n)
-                else
-                    std.fmt.allocPrint(allocator, "{d}", .{uid})) catch return null;
+        const name_opt: ?[]const u8 = if (std.c.getgrgid(gid)) |gr| std.mem.span(gr.name) else null;
+        const owned = (if (name_opt) |n|
+            allocator.dupe(u8, n)
+        else
+            std.fmt.allocPrint(allocator, "{d}", .{gid})) catch return null;
 
-                ui.put(allocator, uid, owned_str) catch {
-                    allocator.free(owned_str);
-                    return null;
-                };
-
-                return owned_str;
-            },
-            .Group => {
-                const gid = self.stat_t.?.gid;
-                if (gi.get(gid)) |str| {
-                    return str;
-                }
-
-                const name_opt: ?[]const u8 = if (std.c.getgrgid(gid)) |gr| std.mem.span(gr.name) else null;
-                const owned_str = (if (name_opt) |n|
-                    allocator.dupe(u8, n)
-                else
-                    std.fmt.allocPrint(allocator, "{d}", .{gid})) catch return null;
-
-                gi.put(allocator, gid, owned_str) catch {
-                    allocator.free(owned_str);
-                    return null;
-                };
-
-                return owned_str;
-            },
-        }
+        cache.put(allocator, gid, owned) catch {
+            allocator.free(owned);
+            return null;
+        };
+        return owned;
     }
 
     /// convert size in bytes to human-readable format
@@ -686,12 +677,16 @@ const Stat = struct {
     mtime_sec: i64,
     mtime_nsec: u32,
 
-    uid: std.c.uid_t,
-    gid: std.c.gid_t,
-
     inline fn mtimeTimestamp(self: Stat) std.Io.Timestamp {
         return .{
             .nanoseconds = @as(i96, self.mtime_sec) * std.time.ns_per_s + @as(i96, self.mtime_nsec),
         };
     }
+};
+
+// uid/gid are only needed during init to resolve owner names, so keep them out of File.
+const StatWithOwner = struct {
+    stat: Stat,
+    uid: std.c.uid_t,
+    gid: std.c.gid_t,
 };
