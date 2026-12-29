@@ -258,7 +258,7 @@ pub const File = struct {
         const max_age = opt.changed_within orelse return false;
         const stat = stat_t orelse return true;
         const now = opt.changed_within_now orelse return false;
-        const age = stat.mtime.durationTo(now);
+        const age = stat.mtimeTimestamp().durationTo(now);
         return age.nanoseconds > max_age.nanoseconds;
     }
 
@@ -308,12 +308,12 @@ pub const File = struct {
     }
 
     pub fn mtimeMoreThan(_: void, lhs: Self, rhs: Self) bool {
-        if (lhs.stat_t == null or rhs.stat_t == null) {
-            return false;
-        }
+        const a = lhs.stat_t orelse return false;
+        const b = rhs.stat_t orelse return false;
 
-        // sort by modification time, newest first
-        return lhs.stat_t.?.mtime.toMilliseconds() > rhs.stat_t.?.mtime.toMilliseconds();
+        // Sort by modification time, newest first.
+        if (a.mtime_sec != b.mtime_sec) return a.mtime_sec > b.mtime_sec;
+        return a.mtime_nsec > b.mtime_nsec;
     }
 
     pub fn sizeMoreThan(_: void, lhs: Self, rhs: Self) bool {
@@ -350,7 +350,7 @@ pub const File = struct {
 
     pub inline fn mtimeSeconds(self: Self) ?i64 {
         const stat = self.stat_t orelse return null;
-        return stat.mtime.toSeconds();
+        return stat.mtime_sec;
     }
 
     pub inline fn setRecursiveSize(self: *Self, size: u64) void {
@@ -418,7 +418,8 @@ pub const File = struct {
                     .size = statx.size,
                     .kind = kind,
                     .permissions = permissions,
-                    .mtime = .{ .nanoseconds = @as(i96, @intCast(statx.mtime.sec)) * std.time.ns_per_s + @as(i96, @intCast(statx.mtime.nsec)) },
+                    .mtime_sec = @intCast(statx.mtime.sec),
+                    .mtime_nsec = @intCast(statx.mtime.nsec),
 
                     // TODO leslie: cache these values in File struct to avoid extra syscalls
                     .uid = statx.uid,
@@ -457,7 +458,8 @@ pub const File = struct {
                     .size = @intCast(buf.size),
                     .kind = kind,
                     .permissions = permissions,
-                    .mtime = .{ .nanoseconds = @as(i96, @intCast(buf.mtimespec.sec)) * std.time.ns_per_s + @as(i96, @intCast(buf.mtimespec.nsec)) },
+                    .mtime_sec = @intCast(buf.mtimespec.sec),
+                    .mtime_nsec = @intCast(buf.mtimespec.nsec),
 
                     // TODO leslie: cache these values in File struct to avoid extra syscalls
                     .uid = buf.uid,
@@ -631,7 +633,7 @@ pub const File = struct {
 
     /// Same as `formatTime`, but reuses a precomputed `TimeContext`.
     pub inline fn formatTimeWithContext(self: Self, ctx: TimeContext, buf: []u8) ![]u8 {
-        const mtime_secs = self.stat_t.?.mtime.toSeconds();
+        const mtime_secs = self.stat_t.?.mtime_sec;
 
         // Shift UTC timestamp into local time before splitting into date and HH:MM.
         const local_secs: u64 = @intCast(@max(mtime_secs +| ctx.utc_offset_secs, 0));
@@ -680,8 +682,16 @@ const Stat = struct {
     size: u64,
     kind: std.Io.File.Kind,
     permissions: std.Io.File.Permissions,
-    mtime: std.Io.Timestamp,
+    // Keep Stat 8-byte aligned instead of i96 Timestamp's 16-byte alignment.
+    mtime_sec: i64,
+    mtime_nsec: u32,
 
     uid: std.c.uid_t,
     gid: std.c.gid_t,
+
+    inline fn mtimeTimestamp(self: Stat) std.Io.Timestamp {
+        return .{
+            .nanoseconds = @as(i96, self.mtime_sec) * std.time.ns_per_s + @as(i96, self.mtime_nsec),
+        };
+    }
 };
