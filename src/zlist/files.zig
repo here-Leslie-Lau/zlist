@@ -14,7 +14,9 @@ pub const Files = struct {
     curr_recursion_level: i8 = 1,
     allocator: mem.Allocator,
     io: std.Io,
-    items: std.ArrayList(file.File),
+    lite: std.ArrayList(file.FileLite),
+    /// Populated only when stat/detail fields are needed; empty otherwise.
+    details: std.ArrayList(file.FileDetail),
     opt: opts.FilesOptions,
     total_folders: usize = 0,
     total_files: usize = 0,
@@ -41,23 +43,30 @@ pub const Files = struct {
         var name_pool = try name_pool_mod.NamePool.init(allocator);
         errdefer name_pool.deinit();
 
-        var files = try std.ArrayList(file.File).initCapacity(allocator, 32);
+        // determine if we need to calculate recursive directory size. it is needed when recursive_dir_size is enabled, and either show_detail is true or sort by size.
+        const needs_recursive_dir_size = opt.recursive_dir_size and (opt.show_detail or opt.sort_type == .size);
+
+        // need to load stat
+        // if show_detail is true, sort by mtime/size, or changed-within is enabled.
+        // otherwise we can skip loading stat to improve performance.
+        const load_stat = shouldLoadStat(opt, needs_recursive_dir_size);
+
+        var lite = try std.ArrayList(file.FileLite).initCapacity(allocator, 32);
+        errdefer lite.deinit(allocator);
+
+        var details: std.ArrayList(file.FileDetail) = if (load_stat)
+            try std.ArrayList(file.FileDetail).initCapacity(allocator, 32)
+        else
+            .empty;
         errdefer {
-            deinitItems(allocator, files.items);
-            files.deinit(allocator);
+            deinitDetails(allocator, details.items);
+            details.deinit(allocator);
         }
 
         var max_len: usize = 0;
         var total_folders: usize = 0;
         var total_files: usize = 0;
 
-        // determine if we need to calculate recursive directory size. it is needed when recursive_dir_size is enabled, and either show_detail is true or sort by size.
-        const needs_recursive_dir_size = opt.recursive_dir_size and (opt.show_detail or opt.sort_type == .size);
-
-        // we need to load stat
-        // if show_detail is true, sort by mtime/size, or changed-within is enabled.
-        // otherwise we can skip loading stat to improve performance.
-        const load_stat = shouldLoadStat(opt, needs_recursive_dir_size);
         const changed_within_now = if (opt.changed_within != null)
             std.Io.Timestamp.now(io, .real)
         else
@@ -103,14 +112,22 @@ pub const Files = struct {
             errdefer if (fs.symlink_target) |target| allocator.free(target);
 
             fs.name = try name_pool.store(entry.name);
-            try files.append(allocator, fs);
+            if (load_stat) {
+                // Reserve both arrays first so lite and details stay in lockstep on OOM.
+                try lite.ensureUnusedCapacity(allocator, 1);
+                try details.ensureUnusedCapacity(allocator, 1);
+                lite.appendAssumeCapacity(file.FileLite.fromFile(fs));
+                details.appendAssumeCapacity(file.FileDetail.fromFile(fs));
+            } else {
+                try lite.append(allocator, file.FileLite.fromFile(fs));
+            }
         }
 
-        if (opt.git_ignore and files.items.len > 0) {
-            try filterGitIgnored(allocator, io, dir, &files);
+        if (opt.git_ignore and lite.items.len > 0) {
+            try filterGitIgnored(allocator, io, dir, &lite, &details);
         }
 
-        for (files.items) |item| {
+        for (lite.items) |item| {
             if (!opt.show_detail and !opt.recursive) {
                 // get display length of the name, including icon(len is 2), just in normal mode
                 const curr_len = item.name.len + 2;
@@ -119,8 +136,8 @@ pub const Files = struct {
                 }
             }
 
-            if (opt.report and !item.traversal_only) {
-                if (item.is_dir) {
+            if (opt.report and !item.flags.traversal_only) {
+                if (item.flags.is_dir) {
                     total_folders += 1;
                 } else {
                     total_files += 1;
@@ -129,14 +146,14 @@ pub const Files = struct {
         }
 
         if (needs_recursive_dir_size) {
-            for (files.items) |*item| {
-                if (!item.is_dir) continue;
+            for (lite.items, 0..) |item, i| {
+                if (!item.flags.is_dir) continue;
 
                 const sub_dir = dir.openDir(io, item.name, .{ .iterate = true }) catch continue;
                 defer sub_dir.close(io);
 
                 const recursive_size = calculateDirectorySize(io, sub_dir) catch continue;
-                item.setRecursiveSize(recursive_size);
+                details.items[i].recursive_size = recursive_size;
             }
         }
 
@@ -148,7 +165,7 @@ pub const Files = struct {
             }
         }
 
-        try sort(allocator, files.items, opt.dir_grouping, opt.sort_type, opt.reverse);
+        try sort(allocator, lite.items, details.items, opt.dir_grouping, opt.sort_type, opt.reverse);
 
         return .{
             .max_display_len = max_len,
@@ -156,7 +173,8 @@ pub const Files = struct {
             .total_files = total_files,
             .allocator = allocator,
             .io = io,
-            .items = files,
+            .lite = lite,
+            .details = details,
             .opt = opt,
             .name_pool = name_pool,
             .username_inventory = username_inventory,
@@ -185,18 +203,25 @@ pub const Files = struct {
         var name_pool = try name_pool_mod.NamePool.init(allocator);
         errdefer name_pool.deinit();
 
-        var files = try std.ArrayList(file.File).initCapacity(allocator, paths.len);
+        const needs_recursive_dir_size = opt.recursive_dir_size and (opt.show_detail or opt.sort_type == .size);
+        const load_stat = shouldLoadStat(opt, needs_recursive_dir_size);
+
+        var lite = try std.ArrayList(file.FileLite).initCapacity(allocator, paths.len);
+        errdefer lite.deinit(allocator);
+
+        var details: std.ArrayList(file.FileDetail) = if (load_stat)
+            try std.ArrayList(file.FileDetail).initCapacity(allocator, paths.len)
+        else
+            .empty;
         errdefer {
-            deinitItems(allocator, files.items);
-            files.deinit(allocator);
+            deinitDetails(allocator, details.items);
+            details.deinit(allocator);
         }
 
         var max_len: usize = 0;
         var total_folders: usize = 0;
         var total_files: usize = 0;
 
-        const needs_recursive_dir_size = opt.recursive_dir_size and (opt.show_detail or opt.sort_type == .size);
-        const load_stat = shouldLoadStat(opt, needs_recursive_dir_size);
         const changed_within_now = if (opt.changed_within != null)
             std.Io.Timestamp.now(io, .real)
         else
@@ -274,7 +299,14 @@ pub const Files = struct {
                     }
                 }
 
-                try files.append(allocator, item);
+                if (load_stat) {
+                    try lite.ensureUnusedCapacity(allocator, 1);
+                    try details.ensureUnusedCapacity(allocator, 1);
+                    lite.appendAssumeCapacity(file.FileLite.fromFile(item));
+                    details.appendAssumeCapacity(file.FileDetail.fromFile(item));
+                } else {
+                    try lite.append(allocator, file.FileLite.fromFile(item));
+                }
             }
         }
 
@@ -286,7 +318,7 @@ pub const Files = struct {
             }
         }
 
-        try sort(allocator, files.items, opt.dir_grouping, opt.sort_type, opt.reverse);
+        try sort(allocator, lite.items, details.items, opt.dir_grouping, opt.sort_type, opt.reverse);
 
         return .{
             .max_display_len = max_len,
@@ -294,7 +326,8 @@ pub const Files = struct {
             .total_files = total_files,
             .allocator = allocator,
             .io = io,
-            .items = files,
+            .lite = lite,
+            .details = details,
             .opt = opt,
             .name_pool = name_pool,
             .username_inventory = username_inventory,
@@ -318,31 +351,38 @@ pub const Files = struct {
         allocator: mem.Allocator,
         io: std.Io,
         dir: std.Io.Dir,
-        files: *std.ArrayList(file.File),
+        lite: *std.ArrayList(file.FileLite),
+        details: *std.ArrayList(file.FileDetail),
     ) !void {
-        const names = try allocator.alloc([]const u8, files.items.len);
+        const names = try allocator.alloc([]const u8, lite.items.len);
         defer allocator.free(names);
-        for (files.items, 0..) |item, i| names[i] = item.name;
+        for (lite.items, 0..) |item, i| names[i] = item.name;
 
         var ignored = try git.ignoredNames(allocator, io, dir, names);
         defer ignored.deinit(allocator);
         if (ignored.isEmpty()) return;
 
+        const has_details = details.items.len > 0;
         var kept: usize = 0;
-        for (files.items) |item| {
+        for (lite.items, 0..) |item, i| {
             if (ignored.contains(item.name)) {
-                if (item.symlink_target) |target| allocator.free(target);
+                if (has_details) {
+                    if (details.items[i].symlink_target) |target| allocator.free(target);
+                }
                 continue;
             }
-            files.items[kept] = item;
+            lite.items[kept] = item;
+            if (has_details) details.items[kept] = details.items[i];
             kept += 1;
         }
-        files.items.len = kept;
+        lite.items.len = kept;
+        if (has_details) details.items.len = kept;
     }
 
     pub fn deinit(self: *Self) void {
-        deinitItems(self.allocator, self.items.items);
-        self.items.deinit(self.allocator);
+        deinitDetails(self.allocator, self.details.items);
+        self.details.deinit(self.allocator);
+        self.lite.deinit(self.allocator);
         self.name_pool.deinit();
 
         deinitCachedNames(std.c.uid_t, self.allocator, &self.username_inventory);
@@ -351,9 +391,9 @@ pub const Files = struct {
     }
 
     /// Free per-entry owned data. Names live in `name_pool` and are not freed here.
-    inline fn deinitItems(allocator: mem.Allocator, items: []file.File) void {
-        for (items) |item| {
-            if (item.symlink_target) |target| {
+    inline fn deinitDetails(allocator: mem.Allocator, details: []file.FileDetail) void {
+        for (details) |detail| {
+            if (detail.symlink_target) |target| {
                 allocator.free(target);
             }
         }
@@ -381,12 +421,21 @@ pub const Files = struct {
 
     /// Return the number of entries.
     pub inline fn len(self: Self) usize {
-        return self.items.items.len;
+        return self.lite.items.len;
     }
 
-    /// Return the entry.
+    /// Return the entry as a full File view.
     pub inline fn get(self: Self, index: usize) file.File {
-        return self.items.items[index];
+        const detail: ?file.FileDetail = if (self.details.items.len > 0)
+            self.details.items[index]
+        else
+            null;
+        return self.lite.items[index].toFile(detail);
+    }
+
+    /// Read-only view of hot entry fields for grid, oneline, and tree rendering.
+    pub inline fn liteEntries(self: Self) []const file.FileLite {
+        return self.lite.items;
     }
 
     /// Return the longest display width used by simple listing output.
@@ -437,44 +486,66 @@ pub const Files = struct {
     }
 
     const SortCtx = struct {
-        items: []const file.File,
+        lite: []const file.FileLite,
+        details: []const file.FileDetail,
         sort_type: opts.SortType,
         dir_grouping: opts.DirGrouping,
         reverse: bool,
 
         fn lessThan(ctx: SortCtx, ai: u32, bi: u32) bool {
-            const a = &ctx.items[ai];
-            const b = &ctx.items[bi];
+            const a = &ctx.lite[ai];
+            const b = &ctx.lite[bi];
 
             if (ctx.dir_grouping != .none) {
-                const a_is_dir = a.is_dir or a.is_symlink_to_dir;
-                const b_is_dir = b.is_dir or b.is_symlink_to_dir;
+                const a_is_dir = a.flags.is_dir or a.flags.is_symlink_to_dir;
+                const b_is_dir = b.flags.is_dir or b.flags.is_symlink_to_dir;
                 if (a_is_dir != b_is_dir) return a_is_dir == (ctx.dir_grouping == .before);
             }
 
             const res = switch (ctx.sort_type) {
                 .length => a.name.len < b.name.len,
-                .mtime => file.File.mtimeMoreThan({}, a.*, b.*),
-                .size => file.File.sizeMoreThan({}, a.*, b.*),
+                .mtime => mtimeMoreThan(ctx.details[ai], ctx.details[bi]),
+                .size => sizeMoreThan(a.flags.is_dir, ctx.details[ai], b.flags.is_dir, ctx.details[bi]),
                 else => std.ascii.orderIgnoreCase(a.name, b.name) == .lt,
             };
 
             return if (ctx.reverse) !res else res;
         }
+
+        inline fn mtimeMoreThan(a: file.FileDetail, b: file.FileDetail) bool {
+            const sa = a.stat_t orelse return false;
+            const sb = b.stat_t orelse return false;
+            if (sa.mtime_sec != sb.mtime_sec) return sa.mtime_sec > sb.mtime_sec;
+            return sa.mtime_nsec > sb.mtime_nsec;
+        }
+
+        inline fn sizeMoreThan(a_is_dir: bool, a: file.FileDetail, b_is_dir: bool, b: file.FileDetail) bool {
+            const a_size = effectiveSize(a_is_dir, a) orelse return false;
+            const b_size = effectiveSize(b_is_dir, b) orelse return false;
+            return a_size > b_size;
+        }
+
+        inline fn effectiveSize(is_dir: bool, d: file.FileDetail) ?u64 {
+            if (is_dir) {
+                if (d.recursive_size) |sz| return sz;
+            }
+            if (d.stat_t) |st| return st.size;
+            return null;
+        }
     };
 
-    /// Sort by u32 index so pdq isn't swapping fat File values the whole time.
-    /// Permute once at the end.
+    /// Sort by u32 index so pdq isn't swapping full structs, then permute once.
     fn sort(
         allocator: mem.Allocator,
-        items: []file.File,
+        lite: []file.FileLite,
+        details: []file.FileDetail,
         dir_grouping: opts.DirGrouping,
         sort_type: opts.SortType,
         reverse: bool,
     ) !void {
-        if (items.len <= 1) return;
+        if (lite.len <= 1) return;
 
-        const idxs = try allocator.alloc(u32, items.len);
+        const idxs = try allocator.alloc(u32, lite.len);
         defer allocator.free(idxs);
         for (idxs, 0..) |*idx, i| idx.* = @intCast(i);
 
@@ -482,7 +553,8 @@ pub const Files = struct {
             u32,
             idxs,
             SortCtx{
-                .items = items,
+                .lite = lite,
+                .details = details,
                 .dir_grouping = dir_grouping,
                 .sort_type = sort_type,
                 .reverse = reverse,
@@ -490,24 +562,28 @@ pub const Files = struct {
             SortCtx.lessThan,
         );
 
-        applyIndexPermutation(items, idxs);
+        applyIndexPermutation(lite, details, idxs);
     }
 
-    /// items[i] becomes the original items[idxs[i]]. `idxs` is overwritten.
-    fn applyIndexPermutation(items: []file.File, idxs: []u32) void {
+    /// Permute `lite` (and parallel `details` when present) in place. Overwrites `idxs`.
+    fn applyIndexPermutation(lite: []file.FileLite, details: []file.FileDetail, idxs: []u32) void {
+        const has_details = details.len > 0;
         for (idxs, 0..) |*slot, i| {
             var current = i;
             var src = slot.*;
             if (src == i) continue;
 
-            const tmp = items[i];
+            const tmp_lite = lite[i];
+            const tmp_detail = if (has_details) details[i] else undefined;
             while (src != i) {
-                items[current] = items[src];
+                lite[current] = lite[src];
+                if (has_details) details[current] = details[src];
                 idxs[current] = @intCast(current);
                 current = src;
                 src = idxs[current];
             }
-            items[current] = tmp;
+            lite[current] = tmp_lite;
+            if (has_details) details[current] = tmp_detail;
             idxs[current] = @intCast(current);
         }
     }
