@@ -379,11 +379,6 @@ pub const Files = struct {
         inventory.deinit(allocator);
     }
 
-    /// Return the collected file entries as a read-only slice.
-    pub inline fn entries(self: Self) []const file.File {
-        return self.items.items;
-    }
-
     /// Return the number of entries.
     pub inline fn len(self: Self) usize {
         return self.items.items.len;
