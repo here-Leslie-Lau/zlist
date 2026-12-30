@@ -384,6 +384,16 @@ pub const Files = struct {
         return self.items.items;
     }
 
+    /// Return the number of entries.
+    pub inline fn len(self: Self) usize {
+        return self.items.items.len;
+    }
+
+    /// Return the entry.
+    pub inline fn get(self: Self, index: usize) file.File {
+        return self.items.items[index];
+    }
+
     /// Return the longest display width used by simple listing output.
     pub inline fn maxDisplayLen(self: Self) usize {
         return self.max_display_len;

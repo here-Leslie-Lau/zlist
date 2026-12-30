@@ -6,6 +6,9 @@ const opts = @import("zlist/opts.zig");
 
 /// Metadata for a single file or directory.
 pub const File = @import("zlist/file.zig").File;
+/// Lightweight hot fields for a single entry.
+pub const FileLite = @import("zlist/file.zig").FileLite;
+pub const FileFlags = @import("zlist/file.zig").FileFlags;
 /// A collection of files returned by zlist.
 pub const Files = @import("zlist/files.zig").Files;
 

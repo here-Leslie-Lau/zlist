@@ -690,3 +690,74 @@ const StatWithOwner = struct {
     uid: std.c.uid_t,
     gid: std.c.gid_t,
 };
+
+/// Packed hot flags so FileLite stays 24 bytes.
+pub const FileFlags = bitpack struct(u8) {
+    is_dir: bool = false,
+    is_symlink: bool = false,
+    is_symlink_to_dir: bool = false,
+    is_hidden: bool = false,
+    traversal_only: bool = false,
+    // just reverse
+    _pad: u3 = 0,
+};
+
+/// Hot entry fields.
+pub const FileLite = struct {
+    name: []const u8,
+    kind: std.Io.File.Kind,
+    flags: FileFlags = .{},
+
+    /// Assemble a full File from hot fields and optional cold details.
+    pub inline fn toFile(self: FileLite, detail: ?FileDetail) File {
+        const d = detail orelse FileDetail{};
+        return .{
+            .kind = self.kind,
+            .is_dir = self.flags.is_dir,
+            .is_symlink = self.flags.is_symlink,
+            .is_symlink_to_dir = self.flags.is_symlink_to_dir,
+            .is_exec = false,
+            .is_hidden = self.flags.is_hidden,
+            .traversal_only = self.flags.traversal_only,
+            .name = self.name,
+            .stat_t = d.stat_t,
+            .recursive_size = d.recursive_size,
+            .symlink_target = d.symlink_target,
+            .username = d.username,
+            .groupname = d.groupname,
+        };
+    }
+
+    pub inline fn fromFile(f: File) FileLite {
+        return .{
+            .name = f.name,
+            .kind = f.kind,
+            .flags = .{
+                .is_dir = f.is_dir,
+                .is_symlink = f.is_symlink,
+                .is_symlink_to_dir = f.is_symlink_to_dir,
+                .is_hidden = f.is_hidden,
+                .traversal_only = f.traversal_only,
+            },
+        };
+    }
+};
+
+/// Cold metadata allocated only when stat/detail info is needed.
+pub const FileDetail = struct {
+    stat_t: ?Stat = null,
+    recursive_size: ?u64 = null,
+    symlink_target: ?[]const u8 = null,
+    username: []const u8 = "",
+    groupname: []const u8 = "",
+
+    pub inline fn fromFile(f: File) FileDetail {
+        return .{
+            .stat_t = f.stat_t,
+            .recursive_size = f.recursive_size,
+            .symlink_target = f.symlink_target,
+            .username = f.username,
+            .groupname = f.groupname,
+        };
+    }
+};
