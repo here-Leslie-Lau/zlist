@@ -84,8 +84,7 @@ pub fn list(
     config: cfg.Config,
 ) !void {
     const term_width = getTerminalWidth(handle);
-    const entries = files.entries();
-    const total_items = entries.len;
+    const total_items = files.len();
 
     if (total_items == 0) {
         return;
@@ -123,7 +122,7 @@ pub fn list(
                 const idx = c * rows + r;
                 if (idx >= total_items) continue;
 
-                const item = entries[idx];
+                const item = files.get(idx);
                 // visual length: pure mode has 2 space prefix. normal mode has 2 space + icon(2) = 4.
                 const item_len = if (mode_opt.pure) item.name.len + 2 else item.name.len + 4;
 
@@ -160,7 +159,7 @@ pub fn list(
             const idx = c * optimal_rows + r;
             if (idx >= total_items) continue;
 
-            const val = entries[idx];
+            const val = files.get(idx);
             const item_len = if (mode_opt.pure) val.name.len + 2 else val.name.len + 4;
 
             // Print prefix, icon and name
@@ -194,7 +193,8 @@ pub fn listOneline(
     comptime mode_opt: ModeOptionsComptime,
     config: cfg.Config,
 ) !void {
-    for (files.entries()) |val| {
+    for (0..files.len()) |i| {
+        const val = files.get(i);
         if (!mode_opt.pure) {
             const icon = getIcon(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config);
             try term.setColor(getColor(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config));
@@ -297,8 +297,8 @@ pub fn listDetail(
 
     var widths = DetailWidths.init(view_opt);
     if (view_opt.show_user or view_opt.show_group or view_opt.show_size) {
-        for (files.entries()) |val| {
-            try widths.update(val, view_opt);
+        for (0..files.len()) |i| {
+            try widths.update(files.get(i), view_opt);
         }
     }
 
@@ -306,7 +306,8 @@ pub fn listDetail(
         try printDetailHeader(term, view_opt, show_git, widths);
     }
 
-    for (files.entries()) |val| {
+    for (0..files.len()) |i| {
+        const val = files.get(i);
         const git_status = if (show_git) files.gitStatus(val.name) else null;
         try printDetailColumns(term, val, git_status, show_git, mode_opt, view_opt, widths, time_ctx, config);
         if (view_opt.show_icon and !mode_opt.pure) try term.writer.print("{s}", .{getIcon(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config)});
@@ -438,15 +439,15 @@ fn listRecursiveStream(
     }
 
     const can_descend = files.canRecurseIntoChildren();
-    const entries = files.entries();
-    const total = entries.len;
+    const total = files.len();
     var matched = false;
 
     // Reuse one arena across sibling subdirs at this depth.
     var sub_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
     defer sub_arena.deinit();
 
-    for (entries, 0..) |val, i| {
+    for (0..total) |i| {
+        const val = files.get(i);
         if (!val.traversal_only) matched = true;
         const is_last = (i == total - 1);
         const connector = branchConnector(first, root_display, is_last);
@@ -539,7 +540,8 @@ fn buildFilteredTree(
     var sub_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
     defer sub_arena.deinit();
 
-    for (files.entries()) |val| {
+    for (0..files.len()) |i| {
+        const val = files.get(i);
         var children: []TreeNode = &.{};
 
         if (val.is_dir and can_descend) {
@@ -743,7 +745,8 @@ fn buildDetailTree(
     var sub_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
     defer sub_arena.deinit();
 
-    for (files.entries()) |val| {
+    for (0..files.len()) |i| {
+        const val = files.get(i);
         var children: []DetailTreeNode = &.{};
 
         if (val.is_dir and can_descend) {

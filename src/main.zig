@@ -363,7 +363,7 @@ fn printFiles(
     files: *zlist.Files,
     dir: ?std.Io.Dir,
 ) !bool {
-    if (files.entries().len == 0) {
+    if (files.len() == 0) {
         try printNoFiles(io, stdout_file);
         return false;
     }

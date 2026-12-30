@@ -565,7 +565,8 @@ test "recursive directory size uses descendant file sizes" {
     defer files.deinit();
 
     var found_dir = false;
-    for (files.entries()) |entry| {
+    for (0..files.len()) |i| {
+        const entry = files.get(i);
         if (!std.mem.eql(u8, entry.name, "sub_dir")) continue;
 
         found_dir = true;
@@ -596,7 +597,8 @@ test "without recursive directory size directory keeps stat size" {
     defer files.deinit();
 
     var found_dir = false;
-    for (files.entries()) |entry| {
+    for (0..files.len()) |i| {
+        const entry = files.get(i);
         if (!std.mem.eql(u8, entry.name, "sub_dir")) continue;
 
         found_dir = true;
@@ -616,7 +618,7 @@ test "initFromPaths keeps the given path as the name" {
     var files = try Files.initFromPaths(arena.allocator(), io, &paths, .{});
     defer files.deinit();
 
-    try testing.expectEqual(@as(usize, 2), files.entries().len);
-    try testing.expectEqualStrings("src/main.zig", files.entries()[0].name);
-    try testing.expectEqualStrings("src/zlist.zig", files.entries()[1].name);
+    try testing.expectEqual(@as(usize, 2), files.len());
+    try testing.expectEqualStrings("src/main.zig", files.get(0).name);
+    try testing.expectEqualStrings("src/zlist.zig", files.get(1).name);
 }
