@@ -84,7 +84,8 @@ pub fn list(
     config: cfg.Config,
 ) !void {
     const term_width = getTerminalWidth(handle);
-    const entries = files.entries();
+
+    const entries = files.liteEntries();
     const total_items = entries.len;
 
     if (total_items == 0) {
@@ -165,10 +166,10 @@ pub fn list(
 
             // Print prefix, icon and name
             if (!mode_opt.pure) {
-                const icon = getIcon(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config);
+                const icon = getIcon(val.flags.is_dir, val.flags.is_symlink, val.flags.is_symlink_to_dir, val.name, config);
                 try term.writer.print("  ", .{});
 
-                try term.setColor(getColor(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config));
+                try term.setColor(getColor(val.flags.is_dir, val.flags.is_symlink, val.flags.is_symlink_to_dir, val.name, config));
                 try term.writer.print("{s}{s}", .{ icon, val.name });
                 try term.setColor(Terminal.Color.reset);
             } else {
@@ -194,10 +195,10 @@ pub fn listOneline(
     comptime mode_opt: ModeOptionsComptime,
     config: cfg.Config,
 ) !void {
-    for (files.entries()) |val| {
+    for (files.liteEntries()) |val| {
         if (!mode_opt.pure) {
-            const icon = getIcon(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config);
-            try term.setColor(getColor(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config));
+            const icon = getIcon(val.flags.is_dir, val.flags.is_symlink, val.flags.is_symlink_to_dir, val.name, config);
+            try term.setColor(getColor(val.flags.is_dir, val.flags.is_symlink, val.flags.is_symlink_to_dir, val.name, config));
             try term.writer.print("{s}{s}", .{ icon, val.name });
             try term.setColor(Terminal.Color.reset);
         } else {
@@ -297,8 +298,8 @@ pub fn listDetail(
 
     var widths = DetailWidths.init(view_opt);
     if (view_opt.show_user or view_opt.show_group or view_opt.show_size) {
-        for (files.entries()) |val| {
-            try widths.update(val, view_opt);
+        for (0..files.len()) |i| {
+            try widths.update(files.get(i), view_opt);
         }
     }
 
@@ -306,7 +307,8 @@ pub fn listDetail(
         try printDetailHeader(term, view_opt, show_git, widths);
     }
 
-    for (files.entries()) |val| {
+    for (0..files.len()) |i| {
+        const val = files.get(i);
         const git_status = if (show_git) files.gitStatus(val.name) else null;
         try printDetailColumns(term, val, git_status, show_git, mode_opt, view_opt, widths, time_ctx, config);
         if (view_opt.show_icon and !mode_opt.pure) try term.writer.print("{s}", .{getIcon(val.is_dir, val.is_symlink, val.is_symlink_to_dir, val.name, config)});
@@ -438,7 +440,7 @@ fn listRecursiveStream(
     }
 
     const can_descend = files.canRecurseIntoChildren();
-    const entries = files.entries();
+    const entries = files.liteEntries();
     const total = entries.len;
     var matched = false;
 
@@ -447,18 +449,18 @@ fn listRecursiveStream(
     defer sub_arena.deinit();
 
     for (entries, 0..) |val, i| {
-        if (!val.traversal_only) matched = true;
+        if (!val.flags.traversal_only) matched = true;
         const is_last = (i == total - 1);
         const connector = branchConnector(first, root_display, is_last);
 
         try printTreeEntry(term, prefix_buf.items, connector, .{
             .name = val.name,
-            .is_dir = val.is_dir,
-            .is_symlink = val.is_symlink,
-            .is_symlink_to_dir = val.is_symlink_to_dir,
+            .is_dir = val.flags.is_dir,
+            .is_symlink = val.flags.is_symlink,
+            .is_symlink_to_dir = val.flags.is_symlink_to_dir,
         }, mode_opt, config);
 
-        if (val.is_dir and can_descend) {
+        if (val.flags.is_dir and can_descend) {
             const sub_dir = dir.openDir(files.io, val.name, .{ .iterate = true }) catch |err| {
                 // print error message and continue
                 try term.writer.print("\x1b[31mzl: cannot open directory '{s}': {any}\x1b[0m\n", .{ val.name, err });
@@ -539,10 +541,10 @@ fn buildFilteredTree(
     var sub_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
     defer sub_arena.deinit();
 
-    for (files.entries()) |val| {
+    for (files.liteEntries()) |val| {
         var children: []TreeNode = &.{};
 
-        if (val.is_dir and can_descend) {
+        if (val.flags.is_dir and can_descend) {
             if (dir.openDir(files.io, val.name, .{ .iterate = true })) |sub_dir| {
                 defer sub_dir.close(files.io);
                 defer _ = sub_arena.reset(.retain_capacity);
@@ -568,14 +570,14 @@ fn buildFilteredTree(
         }
 
         // Drop traversal-only dirs that ended up with no matching descendants.
-        if (val.traversal_only and children.len == 0) continue;
+        if (val.flags.traversal_only and children.len == 0) continue;
 
         try kept.append(tree_alloc, .{
             .entry = .{
                 .name = try tree_alloc.dupe(u8, val.name),
-                .is_dir = val.is_dir,
-                .is_symlink = val.is_symlink,
-                .is_symlink_to_dir = val.is_symlink_to_dir,
+                .is_dir = val.flags.is_dir,
+                .is_symlink = val.flags.is_symlink,
+                .is_symlink_to_dir = val.flags.is_symlink_to_dir,
             },
             .children = children,
         });
@@ -743,7 +745,8 @@ fn buildDetailTree(
     var sub_arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
     defer sub_arena.deinit();
 
-    for (files.entries()) |val| {
+    for (0..files.len()) |i| {
+        const val = files.get(i);
         var children: []DetailTreeNode = &.{};
 
         if (val.is_dir and can_descend) {

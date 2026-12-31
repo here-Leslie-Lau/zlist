@@ -40,11 +40,11 @@ lsd --icon always --color always <dir>
 
 | Tool | n=50 | n=500 | n=5,000 | n=50,000 | Peak RSS (50k) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `zl` | `1.4 ms ± 0.2 ms` [U 0.6 / S 0.4] | `1.5 ms ± 0.0 ms` [U 0.6 / S 0.5] | `4.1 ms ± 0.7 ms` [U 1.6 / S 2.0] | `30.5 ms ± 0.5 ms` [U 13.7 / S 16.4] | `10.1 MiB` |
-| `eza` | `4.8 ms ± 0.1 ms` [U 3.1 / S 1.0] | `6.5 ms ± 0.2 ms` [U 3.9 / S 2.0] | `27.1 ms ± 0.3 ms` [U 12.1 / S 14.1] | `244.6 ms ± 3.0 ms` [U 111.3 / S 131.7] | `90.8 MiB` |
-| `lsd` | `4.0 ms ± 0.3 ms` [U 1.5 / S 1.8] | `16.5 ms ± 0.8 ms` [U 3.0 / S 12.8] | `148.3 ms ± 1.2 ms` [U 15.4 / S 132.0] | `1.685 s ± 0.014 s` [U 147.4 ms / S 1.531 s] | `36.9 MiB` |
+| `zl` | `1.4 ms ± 0.4 ms` [U 0.6 / S 0.4] | `1.5 ms ± 0.1 ms` [U 0.6 / S 0.5] | `4.1 ms ± 0.3 ms` [U 1.6 / S 2.0] | `30.4 ms ± 0.1 ms` [U 13.2 / S 16.4] | `3.9 MiB` |
+| `eza` | `6.4 ms ± 1.6 ms` [U 3.9 / S 1.6] | `7.1 ms ± 0.8 ms` [U 4.1 / S 2.3] | `27.8 ms ± 1.3 ms` [U 12.3 / S 14.5] | `250.1 ms ± 3.7 ms` [U 112.9 / S 135.3] | `90.8 MiB` |
+| `lsd` | `4.4 ms ± 0.6 ms` [U 1.7 / S 2.0] | `17.8 ms ± 1.5 ms` [U 3.3 / S 13.6] | `148.7 ms ± 1.9 ms` [U 15.7 / S 132.0] | `1.685 s ± 0.026 s` [U 147.3 ms / S 1.532 s] | `36.9 MiB` |
 
-`zl` stays around 3.6–8× faster than `eza` while using ~9× less RAM at 50k (`10.1 MiB` vs `90.8 MiB`). `lsd` `stat`s everything even in plain mode, so it chugs once a folder hits a few thousand entries (over 55× slower at 50k).
+At 50k files, `zl` uses 3.9 MiB of memory. Grid mode skips stat calls when file metadata isn't needed.
 
 ---
 
@@ -58,11 +58,11 @@ lsd -l --icon always --color always <dir>
 
 | Tool | n=500 | n=5,000 | n=50,000 | Peak RSS (50k) |
 | :--- | :--- | :--- | :--- | :--- |
-| `zl` | `3.7 ms ± 0.2 ms` [U 0.8 / S 1.5] | `16.0 ms ± 0.5 ms` [U 2.3 / S 12.0] | `152.0 ms ± 0.7 ms` [U 19.4 / S 130.6] | `10.3 MiB` |
-| `eza` | `15.1 ms ± 0.3 ms` [U 7.7 / S 60.1] | `89.2 ms ± 0.7 ms` [U 41.2 / S 568.7] | `835.2 ms ± 3.3 ms` [U 377.3 ms / S 5.394 s] | `220.6 MiB` |
-| `lsd` | `21.3 ms ± 0.5 ms` [U 5.5 / S 13.7] | `169.9 ms ± 1.7 ms` [U 34.2 / S 133.4] | `1.869 s ± 0.039 s` [U 316.4 ms / S 1.545 s] | `89.0 MiB` |
+| `zl` | `3.7 ms ± 0.2 ms` [U 0.8 / S 1.5] | `16.4 ms ± 0.4 ms` [U 2.3 / S 12.3] | `150.3 ms ± 0.9 ms` [U 19.2 / S 129.1] | `9.8 MiB` |
+| `eza` | `15.1 ms ± 0.4 ms` [U 7.6 / S 61.7] | `90.0 ms ± 0.8 ms` [U 41.0 / S 586.7] | `843.1 ms ± 2.6 ms` [U 382.3 ms / S 5.592 s] | `220.6 MiB` |
+| `lsd` | `21.4 ms ± 0.7 ms` [U 5.6 / S 13.8] | `173.2 ms ± 3.2 ms` [U 35.2 / S 135.6] | `1.851 s ± 0.023 s` [U 317.8 ms / S 1.530 s] | `89.1 MiB` |
 
-Even without multi-threaded `stat` yet, `zl` comes in ~5.5× faster than `eza` and ~12× faster than `lsd` at 50k files, while using ~21× less memory than `eza` (`10.3 MiB` vs `220.6 MiB`).
+`zl` currently runs stat calls sequentially. I haven't tried parallelizing them yet.
 
 ---
 
@@ -76,11 +76,12 @@ lsd --tree --icon always --color always <tree>
 
 | Tool | 1k files | 5k files | 10k files | Peak RSS (10k) |
 | :--- | :--- | :--- | :--- | :--- |
-| `zl` | `3.0 ms ± 0.1 ms` [U 0.7 / S 1.9] | `5.8 ms ± 0.4 ms` [U 1.1 / S 4.3] | `19.8 ms ± 0.8 ms` [U 2.1 / S 17.3] | `1.9 MiB` |
-| `eza` | `17.0 ms ± 0.5 ms` [U 9.1 / S 36.6] | `45.6 ms ± 0.5 ms` [U 23.7 / S 117.0] | `133.7 ms ± 2.1 ms` [U 57.1 / S 368.9] | `11.7 MiB` |
-| `lsd` | `36.2 ms ± 2.4 ms` [U 4.4 / S 31.0] | `160.5 ms ± 1.1 ms` [U 13.9 / S 145.7] | `373.1 ms ± 2.0 ms` [U 28.1 / S 343.9] | `17.4 MiB` |
+| `zl` | `3.0 ms ± 0.2 ms` [U 0.7 / S 1.9] | `5.7 ms ± 0.3 ms` [U 1.1 / S 4.2] | `19.8 ms ± 0.3 ms` [U 2.0 / S 17.3] | `1.9 MiB` |
+| `eza` | `16.8 ms ± 0.4 ms` [U 9.0 / S 36.9] | `45.6 ms ± 0.6 ms` [U 23.3 / S 116.5] | `134.7 ms ± 0.6 ms` [U 58.6 / S 373.0] | `11.7 MiB` |
+| `lsd` | `36.3 ms ± 0.7 ms` [U 4.4 / S 31.1] | `160.7 ms ± 2.4 ms` [U 13.9 / S 145.9] | `369.2 ms ± 5.1 ms` [U 27.8 / S 340.4] | `17.4 MiB` |
 
-`zl` streams the tree as it walks instead of buffering the whole thing up front, so memory sits flat at `1.9 MiB` whether there are 1k or 10k files.
+
+`zl` prints the tree as it walks the directory, without keeping the entire tree in memory.
 
 ---
 
@@ -94,11 +95,9 @@ lsd -l --tree --icon always --color always <tree>
 
 | Tool | 1k files | 5k files | 10k files | Peak RSS (10k) |
 | :--- | :--- | :--- | :--- | :--- |
-| `zl` | `6.6 ms ± 0.3 ms` [U 1.0 / S 4.1] | `19.5 ms ± 0.5 ms` [U 2.2 / S 15.6] | `51.1 ms ± 0.5 ms` [U 4.9 / S 44.3] | `5.0 MiB` |
-| `eza` | `33.7 ms ± 0.7 ms` [U 15.6 / S 104.1] | `108.6 ms ± 3.8 ms` [U 48.8 / S 446.9] | `282.8 ms ± 9.3 ms` [U 113.5 ms / S 975.4 ms] | `35.5 MiB` |
-| `lsd` | `43.9 ms ± 0.7 ms` [U 9.5 / S 32.2] | `184.7 ms ± 1.2 ms` [U 33.3 / S 149.1] | `420.1 ms ± 1.4 ms` [U 69.8 / S 347.8] | `32.0 MiB` |
-
-Pretty steady ~5.5× over `eza` and ~8.2× over `lsd` at 10k files, at a fraction of the RAM (`5.0 MiB` vs `35.5 MiB` / `32.0 MiB`).
+| `zl` | `6.7 ms ± 0.3 ms` [U 1.0 / S 4.2] | `20.0 ms ± 0.4 ms` [U 2.2 / S 16.0] | `50.0 ms ± 1.7 ms` [U 4.5 / S 43.6] | `5.0 MiB` |
+| `eza` | `33.7 ms ± 0.7 ms` [U 15.6 / S 105.5] | `110.2 ms ± 3.4 ms` [U 49.9 / S 462.3] | `283.0 ms ± 3.9 ms` [U 111.1 ms / S 953.5 ms] | `35.5 MiB` |
+| `lsd` | `43.7 ms ± 0.8 ms` [U 9.5 / S 32.0] | `183.9 ms ± 2.6 ms` [U 33.2 / S 148.3] | `425.1 ms ± 16.0 ms` [U 68.9 / S 353.6] | `32.1 MiB` |
 
 ---
 
@@ -112,11 +111,11 @@ lsd -l --total-size --icon always --color always <tree>
 
 | Tool | 1k files | 5k files | 10k files | Peak RSS (10k) |
 | :--- | :--- | :--- | :--- | :--- |
-| `zl` | `6.3 ms ± 0.3 ms` [U 0.8 / S 4.1] | `18.3 ms ± 0.5 ms` [U 1.3 / S 15.4] | `48.0 ms ± 0.8 ms` [U 2.2 / S 44.0] | `1.9 MiB` |
-| `eza` | `11.6 ms ± 0.4 ms` [U 4.6 / S 7.0] | `26.5 ms ± 0.4 ms` [U 6.7 / S 20.4] | `59.9 ms ± 0.7 ms` [U 10.4 / S 49.9] | `6.4 MiB` |
-| `lsd` | `10.2 ms ± 0.4 ms` [U 2.7 / S 5.6] | `24.1 ms ± 0.6 ms` [U 4.2 / S 17.9] | `55.9 ms ± 0.5 ms` [U 6.4 / S 47.3] | `6.9 MiB` |
+| `zl` | `6.3 ms ± 0.3 ms` [U 0.8 / S 4.1] | `18.5 ms ± 0.8 ms` [U 1.2 / S 15.5] | `52.9 ms ± 2.1 ms` [U 2.3 / S 48.2] | `1.9 MiB` |
+| `eza` | `11.6 ms ± 0.3 ms` [U 4.5 / S 6.9] | `26.6 ms ± 0.5 ms` [U 6.7 / S 20.5] | `61.4 ms ± 0.9 ms` [U 10.6 / S 51.3] | `6.4 MiB` |
+| `lsd` | `10.3 ms ± 0.3 ms` [U 2.7 / S 5.6] | `25.5 ms ± 1.8 ms` [U 4.4 / S 18.8] | `58.2 ms ± 3.4 ms` [U 6.8 / S 48.9] | `6.9 MiB` |
 
-The closest race in the bunch. At 10k files, `zl` spends `44.0 ms` out of `48.0 ms` in the kernel just walking dirs and running `stat`, so there's not much userspace overhead left to shave. Still edges both out (~17–25% faster) at `1.9 MiB` RSS.
+The gap is much smaller here. At 10k files, `zl` reports 48.2 ms of system CPU time and 4.1 ms of user CPU time.
 
 ---
 
@@ -130,8 +129,8 @@ lsd -l -g --icon always --color always <repo>
 
 | Tool | 500-file repo | 5,000-file repo | Peak RSS (5k) |
 | :--- | :--- | :--- | :--- |
-| `zl` | `12.8 ms ± 1.0 ms` [U 4.4 / S 5.0] | `18.9 ms ± 1.4 ms` [U 6.3 / S 31.7] | `7.0 MiB` |
-| `eza` | `19.2 ms ± 0.4 ms` [U 10.6 / S 10.8] | `44.8 ms ± 4.5 ms` [U 17.2 / S 34.5] | `14.3 MiB` |
-| `lsd` | `12.6 ms ± 0.5 ms` [U 4.0 / S 6.6] | `36.4 ms ± 2.5 ms` [U 10.0 / S 24.2] | `9.2 MiB` |
+| `zl` | `14.7 ms ± 1.9 ms` [U 5.2 / S 6.0] | `19.0 ms ± 2.2 ms` [U 6.5 / S 32.8] | `7.0 MiB` |
+| `eza` | `19.5 ms ± 1.4 ms` [U 10.8 / S 11.4] | `43.2 ms ± 1.6 ms` [U 17.2 / S 32.9] | `14.3 MiB` |
+| `lsd` | `11.4 ms ± 0.2 ms` [U 3.8 / S 6.0] | `35.4 ms ± 3.5 ms` [U 9.9 / S 23.4] | `9.2 MiB` |
 
-Neck and neck with `lsd` on a tiny repo (basically process startup + `git` overhead), then pulls ~1.9× ahead of `lsd` and ~2.4× ahead of `eza` once the repo grows to 5k tracked files.
+`lsd` is faster on the smaller repo. `zl` is faster on the larger one.

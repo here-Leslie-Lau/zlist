@@ -35,13 +35,22 @@ fn printNames(allocator: std.mem.Allocator, io: std.Io, dir: std.Io.Dir) !void {
     var files = try zlist.Files.init(allocator, io, dir, .{ .path = "." });
     defer files.deinit();
 
-    for (files.entries()) |entry| {
+    for (0..files.len()) |i| {
+        const entry = files.get(i);
         std.debug.print("{s}\n", .{entry.name});
     }
 }
 ```
 
-`Files.init` scans a directory and stores the result. Use `files.entries()` to read the entries.
+`Files.init` scans a directory and stores the result. Use `files.len()` and `files.get(i)` to grab a full `zlist.File`.
+
+If you only need names and basic flags (no stat/owner/size stuff), `files.liteEntries()` gives you a direct `[]const zlist.FileLite` slice — way leaner, ngl:
+
+```zig
+for (files.liteEntries()) |entry| {
+    std.debug.print("{s}\n", .{entry.name});
+}
+```
 
 ## Options
 
@@ -87,7 +96,7 @@ defer files.deinit();
 A few rules of thumb:
 
 - `Files` owns the entry names, symlink targets, owner/group caches, and git status cache.
-- Entries returned by `files.entries()` are borrowed from `files`.
+- Slices on entries from `files.get(i)` and `files.liteEntries()` are borrowed from `files`.
 - Do not keep entry slices after `files.deinit()`.
 - The caller owns the directory passed to `Files.init`, so the caller should close it.
 
@@ -104,6 +113,8 @@ const zlist = @import("zlist");
 Available types:
 
 - `zlist.File`
+- `zlist.FileLite`
+- `zlist.FileFlags`
 - `zlist.Files`
 - `zlist.FilesOptions`
 - `zlist.FileOptions`
@@ -112,4 +123,4 @@ Available types:
 - `zlist.SizeRange`
 - `zlist.GitStatus`
 
-Most users should start with `zlist.Files.init`, `files.entries()`, and `files.deinit()`.
+Most users should start with `zlist.Files.init`, `files.len()` / `files.get(i)` (or `files.liteEntries()`), and `files.deinit()`.

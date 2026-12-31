@@ -183,7 +183,8 @@ fn printNames(allocator: std.mem.Allocator, io: std.Io, dir: std.Io.Dir) !void {
     var files = try zlist.Files.init(allocator, io, dir, .{ .path = "." });
     defer files.deinit();
 
-    for (files.entries()) |entry| {
+    for (0..files.len()) |i| {
+        const entry = files.get(i);
         std.debug.print("{s}\n", .{entry.name});
     }
 }
@@ -202,12 +203,12 @@ Colors and icons are forced on across all three tools, and `eza` gets `-g` in lo
 
 | Mode | Workload | `zl` | `eza` | `lsd` |
 | :--- | :--- | :--- | :--- | :--- |
-| Grid | 5,000 flat files | `4.1 ms` | `27.1 ms` (6.6×) | `148.3 ms` (36.3×) |
-| Long (`-l`) | 5,000 flat files | `16.0 ms` | `89.2 ms` (5.6×) | `169.9 ms` (10.6×) |
-| Tree (`-R`) | 10,000 nested files | `19.8 ms` | `133.7 ms` (6.7×) | `373.1 ms` (18.8×) |
-| Tree + Long (`-l -R`) | 10,000 nested files | `51.1 ms` | `282.8 ms` (5.5×) | `420.1 ms` (8.2×) |
-| Dir sizes (`-l --du`) | 10,000 nested files | `48.0 ms` | `59.9 ms` (1.2×) | `55.9 ms` (1.2×) |
-| Long + Git (`-l -g`) | 5,000-file git repo | `18.9 ms` | `44.8 ms` (2.4×) | `36.4 ms` (1.9×) |
+| Grid | 5,000 flat files | `4.1 ms` | `27.8 ms` (6.8×) | `148.7 ms` (36.5×) |
+| Long (`-l`) | 5,000 flat files | `16.4 ms` | `90.0 ms` (5.5×) | `173.2 ms` (10.6×) |
+| Tree (`-R`) | 10,000 nested files | `19.8 ms` | `134.7 ms` (6.8×) | `369.2 ms` (18.7×) |
+| Tree + Long (`-l -R`) | 10,000 nested files | `50.0 ms` | `283.0 ms` (5.7×) | `425.1 ms` (8.5×) |
+| Dir sizes (`-l --du`) | 10,000 nested files | `52.9 ms` | `61.4 ms` (1.2×) | `58.2 ms` (1.1×) |
+| Long + Git (`-l -g`) | 5,000-file git repo | `19.0 ms` | `43.2 ms` (2.3×) | `35.4 ms` (1.9×) |
 
 ### Grid scaling
 
@@ -215,9 +216,9 @@ Throwaway flat folders with `n` small text files (`file_0.txt` …):
 
 | Tool | n=50 | n=500 | n=5000 | n=50000 |
 | :--- | :--- | :--- | :--- | :--- |
-| `zl` | `1.4 ms ± 0.2 ms` | `1.5 ms ± 0.0 ms` | `4.1 ms ± 0.7 ms` | `30.5 ms ± 0.5 ms` |
-| `eza` | `4.8 ms ± 0.1 ms` | `6.5 ms ± 0.2 ms` | `27.1 ms ± 0.3 ms` | `244.6 ms ± 3.0 ms` |
-| `lsd` | `4.0 ms ± 0.3 ms` | `16.5 ms ± 0.8 ms` | `148.3 ms ± 1.2 ms` | `1.685 s ± 0.014 s` |
+| `zl` | `1.4 ms ± 0.4 ms` | `1.5 ms ± 0.1 ms` | `4.1 ms ± 0.3 ms` | `30.4 ms ± 0.1 ms` |
+| `eza` | `6.4 ms ± 1.6 ms` | `7.1 ms ± 0.8 ms` | `27.8 ms ± 1.3 ms` | `250.1 ms ± 3.7 ms` |
+| `lsd` | `4.4 ms ± 0.6 ms` | `17.8 ms ± 1.5 ms` | `148.7 ms ± 1.9 ms` | `1.685 s ± 0.026 s` |
 
 Not bad for a learning project.
 

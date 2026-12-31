@@ -29,7 +29,8 @@ pub fn writeExplicitFiles(
     detail: ?DetailOptions,
     report: *ReportTotals,
 ) !void {
-    for (files.entries()) |entry| {
+    for (0..files.len()) |i| {
+        const entry = files.get(i);
         if (entry.traversal_only) continue;
 
         const name = std.fs.path.basename(entry.name);
@@ -52,7 +53,8 @@ pub fn writeDir(
 
     try path_buf.appendSlice(allocator, normalizePrefix(root_path));
 
-    for (files.entries()) |entry| {
+    for (0..files.len()) |i| {
+        const entry = files.get(i);
         if (entry.traversal_only) continue;
 
         const saved_len = path_buf.items.len;
@@ -115,7 +117,8 @@ fn walkDir(
 
     const can_descend = files.canRecurseIntoChildren();
 
-    for (files.entries()) |entry| {
+    for (0..files.len()) |i| {
+        const entry = files.get(i);
         const saved_len = path_buf.items.len;
         defer path_buf.items.len = saved_len;
 
