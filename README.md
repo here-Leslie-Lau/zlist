@@ -183,7 +183,8 @@ fn printNames(allocator: std.mem.Allocator, io: std.Io, dir: std.Io.Dir) !void {
     var files = try zlist.Files.init(allocator, io, dir, .{ .path = "." });
     defer files.deinit();
 
-    for (files.entries()) |entry| {
+    for (0..files.len()) |i| {
+        const entry = files.get(i);
         std.debug.print("{s}\n", .{entry.name});
     }
 }
